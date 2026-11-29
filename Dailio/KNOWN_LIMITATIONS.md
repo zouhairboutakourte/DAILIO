@@ -1,0 +1,12 @@
+# Known limitations
+- Nothing was run on Actions or a phone yet. First build may fail (Gradle/Compose/manifest) and need fixes.
+- The 10 new screens are plain and in French. Arabic labels and RTL layout are not done or checked.
+- Old Accueil tab and new Tableau tab show different numbers on purpose (different rules). Not merged.
+- Old categories written in English (Food, Work) are not renamed; they show as uncategorized in the new Budget until the user uses the French names.
+- CSV only, no real .xlsx. Export is by share sheet (text). Import is by paste. Limit about 200,000 characters.
+- Reminders: one inexact check a day around 9:00, started only from Réglages. Battery savers (Xiaomi, Huawei, Oppo) may block them. Budget alerts are not sent as notifications yet.
+- Parser vocabulary is small. Unknown words are asked, never guessed.
+- Daret and goals have no delete or edit screen (data is kept). Debts and notebooks neither.
+- Local parser, no Gemini. A backend keeping the key off the phone is needed before any real AI call.
+- Dates are phone-local. Travel across time zones near midnight can shift a day.
+- If the pre-upgrade backup copy fails (disk full) the app stops instead of upgrading without a backup.
