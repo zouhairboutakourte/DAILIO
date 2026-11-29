@@ -38,7 +38,7 @@ class LedgerMigrationAndroidTest {
 
         val db = FinanceDatabase(app)
         val migrated = db.writableDatabase
-        assertEquals(2, migrated.version)
+        assertEquals("DB version after upgrade from v1 (current schema version)", 4, migrated.version)
         migrated.close()
         db.close()
 
@@ -48,6 +48,7 @@ class LedgerMigrationAndroidTest {
         assertEquals("old rows identical after upgrade", before, rowsOf(file.path))
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use {
             it.rawQuery("SELECT name FROM sqlite_master WHERE name IN ('debt','daret','savings_goal','notebook')", null).use { c -> assertEquals(4, c.count) }
+            it.rawQuery("SELECT name FROM sqlite_master WHERE name IN ('category','period_cap','task','notification_log')", null).use { c -> assertEquals(4, c.count) }
         }
     }
 
@@ -55,7 +56,8 @@ class LedgerMigrationAndroidTest {
         val app = RuntimeEnvironment.getApplication()
         app.deleteDatabase(FinanceDatabase.DATABASE_NAME)
         val db = FinanceDatabase(app)
-        assertEquals(2, db.writableDatabase.version)
+        assertEquals("fresh install is created at the current schema version", 4, db.writableDatabase.version)
+        db.writableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name IN ('debt','category','period_cap','task','notification_log')", null).use { c -> assertEquals(5, c.count) }
         db.close()
         assertFalse(File(app.getDatabasePath(FinanceDatabase.DATABASE_NAME).parentFile, FinanceDatabase.DATABASE_NAME + ".bak-v1").exists())
     }
