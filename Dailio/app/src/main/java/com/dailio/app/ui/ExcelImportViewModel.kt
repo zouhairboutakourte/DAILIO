@@ -28,6 +28,7 @@ data class ImportUiState(
     val periodRule: PeriodRule = PeriodRule.CalendarMonth,
     val plan: UniversalImportService.UniversalPlan? = null,
     val approved: Boolean = false,
+    val destinations: Map<Int, ImportDestination> = emptyMap(),
     val msg: String = "",
     val batches: List<UniversalImportService.BatchInfo> = emptyList(),
 )
@@ -36,7 +37,8 @@ private sealed class LoadResult
 private data class CsvLoad(val sha: String, val sheet: XlsxSheet, val cands: List<SheetCandidate>) : LoadResult()
 private data class XlsxLoad(val sha: String, val book: XlsxBook, val cands: List<SheetCandidate>) : LoadResult()
 
-class ExcelImportViewModel : ViewModel() {
+class ExcelImportViewModel(private val testScope: kotlinx.coroutines.CoroutineScope? = null) : ViewModel() {
+    private val scope get() = testScope ?: viewModelScope
     private val _state = MutableStateFlow(ImportUiState())
     val state: StateFlow<ImportUiState> = _state
     private var job: Job? = null
@@ -51,8 +53,9 @@ class ExcelImportViewModel : ViewModel() {
     fun load(svc: UniversalImportService, resolver: (String) -> ByteArray?, uriText: String, displayName: String) {
         job?.cancel()
         val keepBatches = _state.value.batches
-        set { ImportUiState(busy = true, status = "reading", fileName = displayName, batches = keepBatches) }
-        job = viewModelScope.launch {
+        set { ImportUiState(busy = true, status = "reading", fileName = displayName, batches = keepBatches,
+            currencyCode = _state.value.currencyCode, periodRule = _state.value.periodRule) }
+        job = scope.launch {
             val r = withContext(Dispatchers.IO) {
                 try {
                     val bytes = resolver(uriText) ?: throw IllegalArgumentException("cannot open")
@@ -84,10 +87,13 @@ class ExcelImportViewModel : ViewModel() {
         }
     }
 
-    fun pick(c: SheetCandidate) = set { it.copy(picked = c, plan = null, msg = "") }
-    fun setCurrency(code: String) = set { it.copy(currencyCode = code, plan = null) }
-    fun setPeriod(rule: PeriodRule) = set { it.copy(periodRule = rule, plan = null) }
+    fun pick(c: SheetCandidate) = set { it.copy(picked = c, plan = null, destinations = emptyMap(), msg = "") }
+    fun setCurrency(code: String) = set { it.copy(currencyCode = code, plan = null, destinations = emptyMap()) }
+    fun setPeriod(rule: PeriodRule) = set { it.copy(periodRule = rule, plan = null, destinations = emptyMap()) }
     fun setApproved(b: Boolean) = set { it.copy(approved = b) }
+
+    /** The user's explicit per-row destination pick (or Skip). Suggestions only pre-fill; confirm writes what is shown. */
+    fun setDestination(line: Int, dest: ImportDestination) = set { it.copy(destinations = it.destinations + (line to dest)) }
 
     /** Preview (writes nothing). */
     fun preview(svc: UniversalImportService, currency: Currency) {
@@ -96,7 +102,7 @@ class ExcelImportViewModel : ViewModel() {
         val sheet = s.csvSheet ?: s.book?.sheets?.firstOrNull { it.name == c.sheet } ?: return
         job?.cancel()
         set { it.copy(busy = true, msg = "") }
-        job = viewModelScope.launch {
+        job = scope.launch {
             val r = withContext(Dispatchers.IO) {
                 try {
                     val parsed = UniversalImport.parseSheet(sheet, c, currency)
@@ -104,7 +110,7 @@ class ExcelImportViewModel : ViewModel() {
                 } catch (e: Throwable) { if (e is CancellationException) throw e; null }
             }
             if (r == null) set { it.copy(busy = false, msg = "preview failed") }
-            else set { it.copy(busy = false, plan = r, approved = false) }
+            else set { it.copy(busy = false, plan = r, approved = false, destinations = r.suggestions) }
         }
     }
 
@@ -113,10 +119,10 @@ class ExcelImportViewModel : ViewModel() {
         val p = s.plan ?: return
         job?.cancel()
         set { it.copy(busy = true) }
-        job = viewModelScope.launch {
+        job = scope.launch {
             val r = withContext(Dispatchers.IO) {
                 try {
-                    svc.confirm(p, s.fileName, s.fileSha, if (s.approved) p.unknownCategories else emptySet())
+                    svc.confirm(p, s.fileName, s.fileSha, if (s.approved) p.unknownCategories else emptySet(), s.destinations)
                 } catch (e: Throwable) { if (e is CancellationException) throw e; null }
             }
             if (r == null) set { it.copy(busy = false, msg = "import refused") }
@@ -126,7 +132,7 @@ class ExcelImportViewModel : ViewModel() {
     }
 
     fun undo(svc: UniversalImportService, id: String, onDone: (String) -> Unit) {
-        job = viewModelScope.launch {
+        job = scope.launch {
             val r = withContext(Dispatchers.IO) {
                 try { svc.undo(id); "done" } catch (e: Throwable) { if (e is CancellationException) throw e; e.message ?: "undo refused" }
             }

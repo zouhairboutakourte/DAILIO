@@ -143,21 +143,56 @@ internal fun ltr(s:String)=if(Ui.profile.isRtl) "\u2066"+s+"\u2069" else s
 
 /* ===================== R1 universal import flow (ViewModel + StateFlow, Dispatchers.IO) ===================== */
 
+/** Label of a destination choice (picker button + menu entries). */
+private fun destLabel(d:ImportDestination,snap:DestinationSnapshot):String = when(d) {
+    is ImportDestination.Skip -> Ui.t("xi.dest.skip")
+    is ImportDestination.Goal -> Ui.t("xi.dest.goal")+": "+(snap.goals.firstOrNull { it.id==d.goalId }?.name ?: d.goalId.toString())
+    is ImportDestination.Debt -> Ui.t("xi.dest.debt")+": "+(snap.debts.firstOrNull { it.id==d.debtId }?.creditor ?: d.debtId.toString())
+    is ImportDestination.Daret -> Ui.t("xi.dest.daret")+": "+(snap.darets.firstOrNull { it.id==d.daretId }?.name ?: d.daretId.toString())+" "+d.month
+    is ImportDestination.Notebook -> Ui.t("xi.dest.notebook")+": "+(snap.notebooks.firstOrNull { it.id==d.notebookId }?.label ?: d.notebookId.toString())
+}
+
+/** Per-row destination picker: kind-appropriate options + Skip. Nothing here writes; confirm() does. */
+@Composable private fun DestinationPicker(r:UniversalRow,snap:DestinationSnapshot,picked:ImportDestination?,onPick:(ImportDestination)->Unit) {
+    var open by remember { mutableStateOf(false) }
+    val options=remember(r,snap) {
+        val out=mutableListOf<ImportDestination>(ImportDestination.Skip)
+        when(r.kind) {
+            TxKind.SAVING -> {
+                snap.goals.forEach { out+=ImportDestination.Goal(it.id) }
+                snap.darets.forEach { d -> ImportDestinations.monthFor(r,d)?.takeIf { m -> m !in d.paidMonths }?.let { m -> out+=ImportDestination.Daret(d.id,m) } }
+            }
+            TxKind.DEBT_PAYMENT -> snap.debts.forEach { out+=ImportDestination.Debt(it.id) }
+            TxKind.CREDIT_PAYMENT -> snap.notebooks.filter { !it.closed }.forEach { out+=ImportDestination.Notebook(it.id) }
+            else -> Unit
+        }
+        out
+    }
+    Box {
+        OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={ open=true }) {
+            Text((picked?.let { destLabel(it,snap) } ?: Ui.t("xi.dest.choose"))+(if(picked==null) "" else "")) }
+        DropdownMenu(open,{ open=false }) {
+            options.forEach { d -> DropdownMenuItem(text={ Text(destLabel(d,snap)) },onClick={ onPick(d);open=false }) }
+        }
+    }
+}
+
 private fun displayName(ctx:android.content.Context,uri:android.net.Uri):String = try {
     ctx.contentResolver.query(uri,null,null,null,null)?.use { c ->
         if(c.moveToFirst()) { val n=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if(n>=0) c.getString(n).orEmpty() else "" } else "" }.orEmpty()
 } catch(e:Exception) { "" }
 
-@Composable internal fun ExcelImportPanel(st:AppState,bump:()->Unit) {
+@Composable internal fun ExcelImportPanel(st:AppState,bump:()->Unit,testBytes:ByteArray?=null,testName:String="",testScope:kotlinx.coroutines.CoroutineScope?=null) {
     val ctx=LocalContext.current
     val svc=remember(st) { UniversalImportService(st.helper,ctx) }
-    val vm:ExcelImportViewModel=androidx.lifecycle.viewmodel.compose.viewModel()
+    val vm:ExcelImportViewModel=if(testScope!=null) remember { ExcelImportViewModel(testScope) } else androidx.lifecycle.viewmodel.compose.viewModel()
     val s by vm.state.collectAsState()
     var undoId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         vm.refreshBatches(svc)
         if(s.currencyCode.isEmpty()) vm.setCurrency(Ui.code)
         vm.setPeriod(Ui.profile.period)
+        if(testBytes!=null) vm.load(svc,{ testBytes },"test",testName)
     }
     fun resolver(uriText:String):ByteArray? = ctx.contentResolver.openInputStream(android.net.Uri.parse(uriText))?.use { input ->
         val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192)
@@ -206,7 +241,19 @@ private fun displayName(ctx:android.content.Context,uri:android.net.Uri):String 
         }
         s.plan?.let { p ->
             Line("${Ui.t("xi.fresh")}: ${p.fresh.size} | ${Ui.t("xi.duplicates")}: ${p.duplicates}")
-            if(p.held.isNotEmpty()) Line("${Ui.t("xi.held")}: ${p.held.size}",Red)
+            if(p.held.isNotEmpty()) {
+                Line("${Ui.t("xi.held")}: ${p.held.size}",Red)
+                p.held.forEach { r ->
+                    val amt=r.amount
+                    val heldKind=r.date!=null && amt!=null && amt.isPositive &&
+                        (r.kind==TxKind.SAVING || r.kind==TxKind.DEBT_PAYMENT || r.kind==TxKind.CREDIT_PAYMENT)
+                    if(!heldKind) Line(ltr("#${r.line} ${r.description} [${stateLabel(r.state)}]"),Red)
+                    else {
+                        Line(ltr("#${r.line} ${r.date} | ${Ui.money(amt!!)} | ${r.description}"))
+                        DestinationPicker(r,p.destSnap,s.destinations[r.line]) { vm.setDestination(r.line,it) }
+                    }
+                }
+            }
             if(p.needsAttention.isNotEmpty()) Line("${Ui.t("xi.attention")}: ${p.needsAttention.size}",Red)
             val rej=p.parsed.byState[ImportState.REJECTED]?.size ?: 0
             if(rej>0) Line("${Ui.t("xi.rejected")}: $rej")
@@ -225,7 +272,7 @@ private fun displayName(ctx:android.content.Context,uri:android.net.Uri):String 
                 Row { Checkbox(s.approved,{ vm.setApproved(it) });Text(Ui.t("xi.approve"),color=MainText) }
             }
             Line(Ui.t("xi.backup"))
-            Button(enabled=!s.busy && p.fresh.isNotEmpty() && (p.unknownCategories.isEmpty() || s.approved),onClick={ vm.confirm(svc);bump() }) { Text(Ui.t("xi.confirm")) }
+            Button(enabled=!s.busy && (p.fresh.isNotEmpty() || s.destinations.values.any { it !is ImportDestination.Skip }) && (p.unknownCategories.isEmpty() || s.approved),onClick={ vm.confirm(svc);bump() }) { Text(Ui.t("xi.confirm")) }
             OutlinedButton(onClick={ s.picked?.let { vm.pick(it) } }) { Text(Ui.t("xi.cancel")) }
         }
         s.batches.forEach { b -> if(!b.undone) OutlinedButton(onClick={ undoId=b.id }) { Text(Ui.t("xi.undo")+" "+b.fileName+" ("+b.id.take(8)+")") } }

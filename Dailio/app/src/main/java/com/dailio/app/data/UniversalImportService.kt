@@ -91,10 +91,10 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
         .rawQuery("SELECT COUNT(*) FROM import_batch WHERE file_sha256 = ? AND undone = 0", arrayOf(fileSha256))
         .use { c -> c.moveToFirst() && c.getLong(0) > 0 }
 
-    /** Destination rows carry their write data in import_row.state so undo needs no schema change:
-     *  "DEST|<table>|<amountMinor>|<paidOn>|<monthOr->|<originalState>". */
-    private fun destState(table: String, r: UniversalRow, month: String): String =
-        "DEST|$table|${r.amount!!.centimes}|${r.date!!}|$month|${r.state.name}"
+    /** Destination rows carry their undo data in import_row.raw_json (state keeps the v7 CHECK):
+     *  first line "DEST|<table>|<amountMinor>|<paidOn>|<monthOr->", then the row's MiniJson raw. */
+    private fun destRawJson(table: String, r: UniversalRow, month: String): String =
+        "DEST|$table|${r.amount!!.centimes}|${r.date!!}|$month\n" + MiniJson.write(r.raw)
 
     /**
      * Atomic write: snapshot check, verified private backup, rows + destination rows + v7 provenance
@@ -127,26 +127,26 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
                 val heldRow = heldByLine[r.line]
                 val dest = heldRow?.let { destinations[it.line] }
                 var txId: Long? = null
-                var stateText = r.state.name
+                var rawJson = MiniJson.write(r.raw)
                 when {
                     dest == null || dest is ImportDestination.Skip -> txId = freshByLine[r.line]?.let { (_, ft) -> helper.insert(ft) }
                     else -> {
                         val err = ImportDestinations.validate(dest, liveSnap)
                         check(err == null) { "Invalid destination for line ${r.line}: $err" }
                         val w = ImportWrite.writeRow(port, id, r, dest, p.currency)
-                        txId = if (dest is ImportDestination.Skip) null else w.entityId
-                        stateText = when (dest) {
-                            is ImportDestination.Daret -> destState("daret_payment", r, dest.month)
-                            is ImportDestination.Goal -> destState("goal_contribution", r, "-")
-                            is ImportDestination.Debt -> destState("debt_payment", r, "-")
-                            is ImportDestination.Notebook -> destState("notebook_entry", r, "-")
-                            else -> r.state.name
+                        txId = w.entityId
+                        rawJson = when (dest) {
+                            is ImportDestination.Daret -> destRawJson("daret_payment", r, dest.month)
+                            is ImportDestination.Goal -> destRawJson("goal_contribution", r, "-")
+                            is ImportDestination.Debt -> destRawJson("debt_payment", r, "-")
+                            is ImportDestination.Notebook -> destRawJson("notebook_entry", r, "-")
+                            else -> rawJson
                         }
                     }
                 }
                 db.execSQL("INSERT INTO import_row(id, batch_id, sheet, row_ref, raw_json, tx_id, state) VALUES(?,?,?,?,?,?,?)",
                     arrayOf(UUID.randomUUID().toString(), id, p.parsed.candidate.sheet, r.line,
-                        MiniJson.write(r.raw), txId, stateText))
+                        rawJson, txId, r.state.name))
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
@@ -165,24 +165,24 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
         val port = AndroidSqlPort(db)
         db.beginTransaction()
         try {
-            data class RowRef(val txId: Long, val state: String)
-            val rows = helper.readableDatabase.rawQuery("SELECT tx_id, state FROM import_row WHERE batch_id = ? AND tx_id IS NOT NULL", arrayOf(id))
+            data class RowRef(val txId: Long, val rawJson: String)
+            val rows = helper.readableDatabase.rawQuery("SELECT tx_id, raw_json FROM import_row WHERE batch_id = ? AND tx_id IS NOT NULL", arrayOf(id))
                 .use { c -> buildList { while (c.moveToNext()) add(RowRef(c.getLong(0), c.getString(1))) } }
             check(rows.isNotEmpty()) { "Unknown import or nothing to undo" }
-            val legacy = rows.filter { !it.state.startsWith("DEST|") }
-            val destRows = rows.filter { it.state.startsWith("DEST|") }
+            val legacy = rows.filter { !it.rawJson.startsWith("DEST|") }
+            val destRows = rows.filter { it.rawJson.startsWith("DEST|") }
             val current = helper.all().associateBy { it.id }
             check(legacy.all { current[it.txId] != null }) { "Imported rows edited or deleted; undo refused to protect later work" }
             val daretExpect = mutableListOf<ImportWrite.DaretExpectation>()
             var markedExpected = 0
             for (d in destRows) {
-                val parts = d.state.split("|")
-                check(parts.size == 6) { "Corrupt import_row state" }
+                val parts = d.rawJson.substringBefore('\n').split("|")
+                check(parts.size == 5) { "Corrupt import_row raw_json" }
                 val table = parts[1]
                 if (table == "daret_payment") {
                     daretExpect += ImportWrite.DaretExpectation(d.txId, parts[2].toLong(), parts[3], parts[4])
                 } else {
-                    check(table == "goal_contribution" || table == "debt_payment" || table == "notebook_entry") { "Corrupt import_row state" }
+                    check(table == "goal_contribution" || table == "debt_payment" || table == "notebook_entry") { "Corrupt import_row raw_json" }
                     markedExpected++
                 }
             }

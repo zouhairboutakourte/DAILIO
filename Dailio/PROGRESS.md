@@ -104,3 +104,11 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 - confirm(destinations) validates against live snapshot inside the same transaction, writes via ImportWrite.writeRow; destination rows recorded in import_row.state as DEST|<table>|<amountMinor>|<paidOn>|<monthOr->|<origState> (no schema change).
 - undo() splits legacy vs DEST rows, checks markedCount == expected (refuses on edit), helper.delete + undoMarked + undoDaretRows + batch undone=1 in one transaction.
 - :app:compileDebugKotlin OK; existing app suite 107/107 PASS local (Robolectric), NOT phone-tested.
+
+## R1 continuation - Stages B+C (app tests + destination picker UI)
+- UniversalImportServiceTest (12 tests, Robolectric): fresh-only writes, Skip keeps tx_id NULL, held row with Goal/Daret/Notebook destination writes entity + provenance marker + DEST payload in import_row.raw_json (state column keeps the v7 CHECK), invalid destination refuses inside the transaction, re-import adds 0, undo removes exactly one batch incl. destination entities, mid-confirm crash leaves no partial data, verified backup before confirm, edited goal_contribution/daret_payment blocks undo, hand-typed destination payment dedupes, stale preview + unknown categories block.
+- Destination undo payload moved from import_row.state to import_row.raw_json (first line DEST|table|amount|paidOn|month) after the v7 CHECK rejected it; no schema change.
+- ExcelImportFlowTest (new-panel flow): load CSV, choose sheet/profile explicitly, preview writes nothing, destination picker with prefilled suggestion picked explicitly, unknown-category approval, confirm writes 2 txs + 1 daret_payment + 3 import_rows, undo removes everything.
+- ViewModel: destinations state + setDestination, preview prefills suggestions, confirm passes destinations; currency/period preserved across load; testScope injection for Robolectric (paused main looper).
+- Panel: per-row DestinationPicker (kind-appropriate options + Skip), xi.held replaced by picker rows, confirm enabled when a non-Skip destination is picked even with 0 fresh rows.
+- App suite: 120/120 PASS local (Robolectric). NOT phone-tested.
