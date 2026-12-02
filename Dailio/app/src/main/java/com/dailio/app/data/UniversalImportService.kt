@@ -47,7 +47,8 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
             .mapValues { (_, r) -> r.fold(Money.ZERO) { a, b -> a + b.first.amount!! } }
     }
 
-    fun plan(parsed: UniversalParsed, currency: Currency, periodRule: PeriodRule): UniversalPlan {
+    fun plan(parsed: UniversalParsed, currency: Currency, periodRule: PeriodRule,
+             kindOverrides: Map<Int, TxKind> = emptyMap()): UniversalPlan {
         val old = helper.all()
         val known = (old.map { it.category } + ledger.categories().map { it.name }).map(::norm).toSet()
         val counts = old.groupingBy(::key).eachCount().toMutableMap()
@@ -61,12 +62,20 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
         val attention = mutableListOf<UniversalRow>()
         val suggestions = mutableMapOf<Int, ImportDestination>()
         for (r in parsed.rows) {
+            // Review fix: an UNKNOWN-kind row the user explicitly marked INCOME/EXPENSE becomes writable
+            // through the same dedupe path as any classified row. The engine itself still never guesses,
+            // and an override touches ONLY UNKNOWN-kind rows, never an already classified one.
+            val ov = kindOverrides[r.line]
+            val kindFixed = r.state == ImportState.UNKNOWN && r.kind == null &&
+                (ov == TxKind.INCOME || ov == TxKind.EXPENSE) && r.date != null &&
+                r.amount?.let { it.isPositive } == true
+            val effKind = if (kindFixed) ov else r.kind
             when {
                 r.state == ImportState.REJECTED -> Unit
-                writable(r) -> {
+                writable(r) || kindFixed -> {
                     val ft = FinanceTransaction(
                         description = r.description.trim(), amountMinor = r.amount!!.centimes,
-                        type = if (r.kind == TxKind.INCOME) TransactionType.INCOME else TransactionType.EXPENSE,
+                        type = if (effKind == TxKind.INCOME) TransactionType.INCOME else TransactionType.EXPENSE,
                         category = r.category.trim(), occurredAt = r.date!!.atTime(12, 0).atZone(zone).toInstant().toEpochMilli())
                     val k = key(ft); val n = counts[k] ?: 0
                     if (n > 0) { counts[k] = n - 1; dup++ } else fresh += r to ft

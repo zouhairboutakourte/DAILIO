@@ -32,6 +32,7 @@ data class ImportUiState(
     val msg: String = "",
     val batches: List<UniversalImportService.BatchInfo> = emptyList(),
     val legacyBatches: List<UniversalImportService.LegacyBatchInfo> = emptyList(),
+    val kindOverrides: Map<Int, TxKind> = emptyMap(),
 )
 
 private sealed class LoadResult
@@ -108,7 +109,7 @@ class ExcelImportViewModel(private val testScope: kotlinx.coroutines.CoroutineSc
             val r = withContext(Dispatchers.IO) {
                 try {
                     val parsed = UniversalImport.parseSheet(sheet, c, currency)
-                    svc.plan(parsed, currency, _state.value.periodRule)
+                    svc.plan(parsed, currency, _state.value.periodRule, _state.value.kindOverrides)
                 } catch (e: Throwable) { if (e is CancellationException) throw e; null }
             }
             if (r == null) set { it.copy(busy = false, msg = "preview failed") }
@@ -129,7 +130,8 @@ class ExcelImportViewModel(private val testScope: kotlinx.coroutines.CoroutineSc
             }
             if (r == null) set { it.copy(busy = false, msg = "import refused") }
             else set { it.copy(busy = false, plan = null, book = null, csvSheet = null, candidates = emptyList(), picked = null,
-                fileName = "", fileSha = "", msg = "done", batches = svc.batches(), legacyBatches = svc.legacyBatches()) }
+                fileName = "", fileSha = "", msg = "done", batches = svc.batches(), legacyBatches = svc.legacyBatches(),
+                destinations = emptyMap(), kindOverrides = emptyMap()) }
         }
     }
 
@@ -140,6 +142,34 @@ class ExcelImportViewModel(private val testScope: kotlinx.coroutines.CoroutineSc
             }
             set { it.copy(batches = svc.batches(), legacyBatches = svc.legacyBatches()) }
             onDone(r)
+        }
+    }
+
+    /** Review of UNKNOWN-kind rows: explicit per-row or bulk kind assignment (never a guess by the
+     *  engine), then a re-plan runs them through the normal dedupe + confirm path. */
+    fun setKindOverride(svc: UniversalImportService, line: Int, kind: TxKind) {
+        set { it.copy(kindOverrides = it.kindOverrides + (line to kind)) }
+        replan(svc)
+    }
+
+    fun setAllKinds(svc: UniversalImportService, kind: TxKind) {
+        val p = _state.value.plan ?: return
+        val m = p.parsed.rows.filter { it.state == ImportState.UNKNOWN }.associate { it.line to kind }
+        set { it.copy(kindOverrides = it.kindOverrides + m) }
+        replan(svc)
+    }
+
+    private fun replan(svc: UniversalImportService) {
+        val s = _state.value; val p = s.plan ?: return
+        val cur = Currencies.find(s.currencyCode) ?: return
+        job?.cancel()
+        set { it.copy(busy = true) }
+        job = scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                try { svc.plan(p.parsed, cur, s.periodRule, s.kindOverrides) } catch (e: Throwable) { if (e is CancellationException) throw e; null }
+            }
+            if (r != null) set { it.copy(busy = false, plan = r, destinations = r.suggestions + it.destinations) }
+            else set { it.copy(busy = false) }
         }
     }
 

@@ -147,3 +147,10 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 - ViewModel + panel: legacy batches listed under the R1 batches with their own confirm dialog; new key xi.undo_legacy in all 6 language packs. No empty-state hint, no preview-only label (not approved).
 - Tests: LegacyImportUndoTest (5): listed separately from R1 batches, removes exactly its rows and keeps later work, refuses after edit and rolls back, skips a manually deleted row, refuses unknown id.
 - Suites: core 232/232, app 108/108 PASS local (Robolectric/JVM, not CI).
+
+## Post-R1 phone-test fix 2: kind review for UNKNOWN rows (vc10 / 2.1.3-r1)
+- Phone-test finding: a file whose rows the engine cannot classify (state UNKNOWN, "kind unknown, never defaulted") showed "Needs your review" with no review path, and Confirm stayed disabled ("Nothing new to import"). User's real file mixes expenses and salary, so the review must set kind per row, not one blanket assignment (his GO, Dec 2 14:43, after stating the file has both).
+- UniversalImportService.plan() takes kindOverrides (line -> INCOME/EXPENSE): an overridden UNKNOWN row becomes writable and runs through the SAME dedupe path; overrides never touch already classified rows.
+- ViewModel: setKindOverride / setAllKinds + re-plan; UI lists every UNKNOWN row with Expense/Income buttons plus bulk "All expenses"/"All income"; rows stay listed with their assignment so bulk-then-fix-exceptions works. Keys xi.review.* in all 6 packs.
+- Tests: ImportKindReviewTest (6): no override = stays out + confirm refuses; expense override writes EXPENSE; income override writes INCOME; mixed bulk+per-row; overridden rows dedupe against existing rows; override on classified row changes nothing.
+- Suites: core 232/232, app 114/114 PASS local (Robolectric/JVM, not CI, not phone-tested).

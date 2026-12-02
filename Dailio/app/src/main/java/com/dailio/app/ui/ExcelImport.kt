@@ -135,6 +135,17 @@ private fun displayName(ctx:android.content.Context,uri:android.net.Uri):String 
                 }
             }
             if(p.needsAttention.isNotEmpty()) Line("${Ui.t("xi.attention")}: ${p.needsAttention.size}",Red)
+            val unknown=p.parsed.rows.filter { it.state==ImportState.UNKNOWN }
+            if(unknown.isNotEmpty()) {
+                Row { OutlinedButton(onClick={ vm.setAllKinds(svc,TxKind.EXPENSE) }) { Text(Ui.t("xi.review.all_expense")) }
+                    OutlinedButton(onClick={ vm.setAllKinds(svc,TxKind.INCOME) }) { Text(Ui.t("xi.review.all_income")) } }
+                unknown.forEach { r ->
+                    val k=s.kindOverrides[r.line]
+                    Line(ltr("#${r.line} ${r.date} | ${r.amount?.let { Ui.money(it) } ?: "-"} | ${r.description}")+(k?.let { " ["+Ui.t(if(it==TxKind.INCOME) "xi.review.income" else "xi.review.expense")+"]" } ?: ""))
+                    Row { TextButton(onClick={ vm.setKindOverride(svc,r.line,TxKind.EXPENSE) }) { Text(Ui.t("xi.review.expense")) }
+                        TextButton(onClick={ vm.setKindOverride(svc,r.line,TxKind.INCOME) }) { Text(Ui.t("xi.review.income")) } }
+                }
+            }
             val rej=p.parsed.byState[ImportState.REJECTED]?.size ?: 0
             if(rej>0) Line("${Ui.t("xi.rejected")}: $rej")
             p.totals.toList().sortedBy { it.first.start }.forEach { (period,total) ->
