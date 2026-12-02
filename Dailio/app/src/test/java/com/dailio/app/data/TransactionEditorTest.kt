@@ -53,7 +53,7 @@ class TransactionEditorTest {
         val db = fresh(); val repo = FinanceRepository(db); val ed = TransactionEditor(db, RuntimeEnvironment.getApplication())
         val a = repo.add("Tea", 1250, TransactionType.EXPENSE, "Food", ms(2027, 3, 1))
         ed.update(a, "Tea2", 1300, TransactionType.EXPENSE, "Food", ms(2027, 3, 1))
-        assertEquals(6, db.readableDatabase.version)
+        assertEquals(7, db.readableDatabase.version)
     }
 
     @Test fun filterBySearchTypeCategoryAndInclusiveDates() {

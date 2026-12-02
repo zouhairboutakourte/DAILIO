@@ -18,8 +18,11 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
     private fun key(r: FinanceTransaction) = listOf(java.time.Instant.ofEpochMilli(r.occurredAt).atZone(zone).toLocalDate(), r.amountMinor, r.type, norm(r.description), norm(r.category)).joinToString("|")
 
     /** A row the write path can persist today: CONFIRMED/SUGGESTED (after user ok), INCOME or EXPENSE. */
-    private fun writable(r: UniversalRow) = (r.state == ImportState.CONFIRMED || r.state == ImportState.SUGGESTED) &&
-        (r.kind == TxKind.INCOME || r.kind == TxKind.EXPENSE) && r.date != null && r.amount != null && r.amount.isPositive
+    private fun writable(r: UniversalRow): Boolean {
+        val amount = r.amount
+        return (r.state == ImportState.CONFIRMED || r.state == ImportState.SUGGESTED) &&
+            (r.kind == TxKind.INCOME || r.kind == TxKind.EXPENSE) && r.date != null && amount != null && amount.isPositive
+    }
 
     data class UniversalPlan(
         val parsed: UniversalParsed, val currency: Currency, val periodRule: PeriodRule,

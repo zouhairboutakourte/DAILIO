@@ -55,7 +55,7 @@ class ProfileStoreTest {
         val s = LedgerStore(helper!!)
         val p = s.profile()
         assertEquals("MAD", p.currencyCode); assertEquals(PeriodRule.MonthlyFromDay(25), p.period); assertTrue(p.setupDone)
-        assertEquals(6, helper!!.writableDatabase.version)
+        assertEquals(7, helper!!.writableDatabase.version)
         assertTrue(java.io.File(file.parentFile, FinanceDatabase.DATABASE_NAME + ".bak-v4").exists())
         helper!!.writableDatabase.rawQuery("SELECT amount_minor FROM transactions", null).use { c -> assertEquals(1, c.count); c.moveToFirst(); assertEquals(1000L, c.getLong(0)) }
     }
