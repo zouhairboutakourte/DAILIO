@@ -116,3 +116,8 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 ## R1 continuation - Stage D (part 1): legacy ExcelImportUiTest ported
 - ExcelImportFlowTest now runs the full new-panel flow in en AND ar(RTL): bidi-isolate assertion (>=3 nodes in ar, 0 in en) ported from the legacy CurrencyTest, same preview/confirm/undo assertions as legacy ExcelImportUiTest.
 - Remaining legacy files to port: Currency (foreign currency: legacy blocks confirm, new panel holds the row as AMBIGUOUS and never writes it - behavioral difference to surface), Restore (legacy rememberSaveable mapping vs new ViewModel), Status, Undo; then delete ExcelImportPanelLegacy + legacy service + 4 links.
+
+## R1 continuation - Stage D (part 2): UndoTest + CurrencyTest assertions ported
+- Undo dialog assertions ported into the flow test: dialog exists while rows untouched (2 txs), dismissed after undo, DB empty.
+- CurrencyTest intent ported (en + ar): a foreign-currency row is flagged AMBIGUOUS in the preview and NEVER written; confirm is disabled while unknown categories are unapproved; valid rows import. Behavioral difference vs legacy (which blocked the whole import and had a MAD-only lock) is by R1 design (held rows + currency picker) and is documented here.
+- App suite: 123/123 PASS local (Robolectric). NOT phone-tested.
