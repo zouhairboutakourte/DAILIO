@@ -23,12 +23,12 @@ data class BackupDoc(val schema: Int, val createdAt: String, val tables: List<Ba
  */
 object Backup {
     const val FORMAT = "dailio-backup"
-    const val SCHEMA = 6
+    const val SCHEMA = 7
     /** Every table the app owns, parents before children (foreign keys). `transactions` is only read, never altered. */
     val TABLES = listOf("transactions", "setting", "category", "period_cap", "debt", "debt_payment", "daret", "daret_payment",
         "savings_goal", "goal_contribution", "notebook", "notebook_entry", "task", "notification_log",
         "money_currency", "fx_rate", "money_conversion", "period_rule", "period_custom", "budget_total", "category_i18n", "user_vocab",
-        "habit", "habit_log", "calendar_event")
+        "habit", "habit_log", "calendar_event", "import_batch", "import_row")
 
     private val ident = Regex("[A-Za-z_][A-Za-z0-9_]*")
 

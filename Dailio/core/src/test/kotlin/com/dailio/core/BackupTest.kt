@@ -61,7 +61,7 @@ class BackupTest {
         assertThrows(BackupException::class.java) { Backup.parse(text.dropLast(5)) }
         assertThrows(BackupException::class.java) { Backup.parse("") }
         assertThrows(BackupException::class.java) { Backup.parse("{}") }
-        assertThrows(BackupException::class.java) { Backup.parse(text.replace("\"schema\":6", "\"schema\":99")) }
+        assertThrows(BackupException::class.java) { Backup.parse(text.replace("\"schema\":" + Backup.SCHEMA, "\"schema\":99")) }
         assertThrows(BackupException::class.java) { Backup.parse(text.replace("\"name\":\"debt\"", "\"name\":\"sqlite_master\"")) }
         assertThrows(BackupException::class.java) { Backup.parse(text + "x") }
         assertThrows(BackupException::class.java) { Backup.parse(text.replace("\"format\":\"dailio-backup\"", "\"format\":\"other\"")) }

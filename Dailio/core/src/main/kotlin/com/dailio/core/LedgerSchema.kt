@@ -133,6 +133,31 @@ object LedgerSchema {
         "CREATE INDEX IF NOT EXISTS idx_calendar_event_date ON calendar_event(on_date)",
     )
 
+    /**
+     * v6 -> v7 (R1 universal import), additive only. Import provenance: every import batch and every row
+     * it produced (or rejected). The legacy `transactions` table and every v2..v6 table are untouched.
+     */
+    val V7: List<String> = listOf(
+        """CREATE TABLE IF NOT EXISTS import_batch(
+            id TEXT PRIMARY KEY,
+            file_sha256 TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            profile_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            row_count INTEGER NOT NULL CHECK(row_count >= 0),
+            undone INTEGER NOT NULL DEFAULT 0 CHECK(undone IN (0,1)))""",
+        "CREATE INDEX IF NOT EXISTS idx_import_batch_file ON import_batch(file_sha256)",
+        """CREATE TABLE IF NOT EXISTS import_row(
+            id TEXT PRIMARY KEY,
+            batch_id TEXT NOT NULL REFERENCES import_batch(id),
+            sheet TEXT NOT NULL,
+            row_ref INTEGER NOT NULL,
+            raw_json TEXT NOT NULL,
+            tx_id INTEGER,
+            state TEXT NOT NULL CHECK(state IN ('CONFIRMED','SUGGESTED','AMBIGUOUS','UNKNOWN','REJECTED')))""",
+        "CREATE INDEX IF NOT EXISTS idx_import_row_batch ON import_row(batch_id)",
+    )
+
     /** Applies [statements] atomically on a JDBC connection (tests). Android's helper gives the same all-or-nothing behaviour. */
     fun applyAtomically(c: Connection, statements: List<String>) {
         val auto = c.autoCommit

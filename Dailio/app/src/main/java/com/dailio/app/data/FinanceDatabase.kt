@@ -35,6 +35,7 @@ class FinanceDatabase(context: Context) : SQLiteOpenHelper(
         LedgerSchema.V4.forEach { db.execSQL(it) }
         LedgerSchema.V5.forEach { db.execSQL(it) }
         LedgerSchema.V6.forEach { db.execSQL(it) }
+        LedgerSchema.V7.forEach { db.execSQL(it) }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -45,6 +46,7 @@ class FinanceDatabase(context: Context) : SQLiteOpenHelper(
         if (oldVersion < 4) LedgerSchema.V4.forEach { db.execSQL(it) }
         if (oldVersion < 5) LedgerSchema.V5.forEach { db.execSQL(it) }
         if (oldVersion < 6) LedgerSchema.V6.forEach { db.execSQL(it) }
+        if (oldVersion < 7) LedgerSchema.V7.forEach { db.execSQL(it) }
     }
 
     fun insert(transaction: FinanceTransaction): Long {
@@ -114,6 +116,6 @@ class FinanceDatabase(context: Context) : SQLiteOpenHelper(
                 }
             }
         }
-        const val DATABASE_VERSION = 6
+        const val DATABASE_VERSION = 7
     }
 }
