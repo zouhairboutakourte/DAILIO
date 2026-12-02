@@ -40,8 +40,22 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 - After Phase 0 changes: core JVM 170/170 PASS (unchanged — Phase 0 touched no core code).
   App module: 7 new tests added (ManifestSecurityTest), 107 total; NOT RUN locally (same reason).
 
-## In progress
-- R1.1 design note (docs/R1_IMPORT_DESIGN.md).
+## R1 progress
+- [x] R1.1 design note: docs/R1_IMPORT_DESIGN.md (commit 2ca9b3b)
+- [x] R1.2 core engine: MiniJson, ImportNormalize, ImportProfile (3 built-ins), ImportClassify,
+      ImportDates, ImportCsv, UniversalImport + 34 new tests (commit 952880d) — 204/204 green
+- [x] R1.3 migration v7 (import_batch, import_row), Backup schema 7, +5 JDBC tests (commit e8c2ccf) — 209/209 green
+- [x] R1.4 service + UI: UniversalImportService (v7 provenance, SHA short-circuit, atomic confirm, undo),
+      ExcelImportViewModel (StateFlow, Dispatchers.IO, cancel), new panel flow; 4 hardcoded links gone from
+      the active flow; legacy panel kept for its tests (commit 49f7dcb)
+      APP CODE NOT COMPILED LOCALLY (no SDK) — build agent must compile + run the 107 app tests.
+- [ ] R1.5 performance: 50k-row fixture + measured timing (next)
+- [ ] Fixtures A-Q + >=10 virtual users + per-user reports (next)
+- [ ] Final section-7 report + Darija phone-test checklist
+
+## Test counts (honest labels)
+- Core JVM: 209/209 PASS locally (was 170 at baseline; +39 new: engine 34, migration 5).
+- App module: 107 tests NOT RUN locally (no Android SDK/Gradle; JDK 11). New app code (R1.4) NOT COMPILED locally.
 
 ## Blockers
 1. GitHub push read-only → branch delivered as bundle at the end; CI deferred.
