@@ -76,3 +76,25 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 1. GitHub push read-only → branch delivered as bundle at the end; CI deferred.
 2. Debug keystore + passwords not in the sanitized tree (REDACTED-SET-LOCALLY) → locally signed APK
    impossible here; to be coordinated with the build agent holding dailio-debug (cert valid to 2054).
+
+## R1 continuation (2026-12-02, second overnight brief) - CORE side
+- [x] Synced tree to converged bundle (HEAD fef52cc = my 7a8319d + build agent's 5274907 + docs fix).
+- [x] Step 3 core: destination model + write path for SAVING / DEBT_PAYMENT / CREDIT_PAYMENT.
+      New: ImportDestinations.kt (ImportDestination: Skip/Goal/Debt/Daret/Notebook; suggest() -
+      a suggestion is NEVER applied silently, null when ambiguous; validate() against live entities:
+      missing goal/debt, closed notebook, daret month out of range or already paid).
+      New: ImportWrite.kt (SqlPort, same pattern as Backup): readSnapshot, readDestinationTxs
+      (Dedupe input), writeRow -> existing v2 tables (goal_contribution, debt_payment,
+      daret_payment, notebook_entry 'PAYMENT' with negative delta), provenance marker
+      "import:<batchId>:r<line>" in note/label, money_currency side row for foreign currency,
+      undoMarked (marked tables) + undoDaretRows (daret_payment has NO note column: verified by
+      exact id+amount+paid_on+month match, refuse on mismatch), markedCount (edit protection:
+      count < expected => refuse undo). NO schema change beyond v7 - none was needed.
+      Totals: destination rows never touch the legacy transactions table => never consumption/income.
+- [x] Fixture R (salary + daret + debt + carnet + 2 expenses) in ImportFixtures.kt.
+- [x] Strings: 10 new xi.dest.* keys x 6 languages in PacksImport.kt.
+- [x] ImportDestinationTest (6 tests): suggestions, validation, writes+provenance+currency,
+      re-import = 0 new (identical file row = duplicate; a same date+amount repeat surfaces as
+      CONFLICT for the user, never silent), undo exactness + edit-refusal, fixture R kinds.
+- Core JVM: 232/232 PASS (was 226; +6 new).
+- App side (build agent): Robolectric tests, legacy cleanup, picker UI, quality, vc8 build.

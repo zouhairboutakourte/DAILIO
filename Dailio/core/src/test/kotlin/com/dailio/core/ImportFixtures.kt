@@ -190,6 +190,28 @@ object ImportFixtures {
     }
 
     /** M: 50k rows in memory (perf). */
+    /**
+     * R (R1 continuation): salary cycle with savings, debt and daret lines - the destination-picker
+     * acceptance fixture. Kinds: INCOME 1, SAVING 1 (daret), DEBT_PAYMENT 1, CREDIT_PAYMENT 1, EXPENSE 2.
+     */
+    fun fixtureR(): Fixture {
+        val rows = mutableListOf(row(c("Date"), c("Montant"), c("Nature"), c("Description")),
+            row(c("27/10/2026"), n(16000), c("Revenu"), c("Salaire octobre")),
+            row(c("28/10/2026"), n(3000), c("Daret"), c("Daret mensuel")),
+            row(c("29/10/2026"), n(1500), c("Dette"), c("Paiement dette banque")),
+            row(c("30/10/2026"), n(400), c("Credit"), c("Khlass carnet")),
+            row(c("01/11/2026"), n(250), c("Depense"), c("Courses Marjane")),
+            row(c("02/11/2026"), n(120), c("Depense"), c("Taxi")))
+        val exp = listOf(
+            Expected(LocalDate.of(2026, 10, 27), 1600000, TxKind.INCOME),
+            Expected(LocalDate.of(2026, 10, 28), 300000, TxKind.SAVING),
+            Expected(LocalDate.of(2026, 10, 29), 150000, TxKind.DEBT_PAYMENT),
+            Expected(LocalDate.of(2026, 10, 30), 40000, TxKind.CREDIT_PAYMENT),
+            Expected(LocalDate.of(2026, 11, 1), 25000, TxKind.EXPENSE),
+            Expected(LocalDate.of(2026, 11, 2), 12000, TxKind.EXPENSE))
+        return Fixture("R", XlsxBook(listOf(XlsxSheet("Octobre", rows))), exp)
+    }
+
     fun fixtureM(size: Int = 50000): Fixture {
         val rows = ArrayList<List<XlsxCell?>>(size + 1)
         rows += row(c("Date"), c("Amount"), c("Category"), c("Nature"), c("Description"))
