@@ -59,11 +59,17 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
       Found+fixed en route: kind-keyword precedence (debt/credit before generic expense), candidate
       tie-break by mapping completeness, bestCandidates preselection, case-sensitive month-year parsing,
       running-sum rejection now requires a blank label (no false reject of real rows).
-- [ ] >=10 virtual users + per-user reports (next)
-- [ ] Final section-7 report + Darija phone-test checklist
+- [x] 12 virtual users (brief asked >=10): VirtualUsersR1Test, one synthetic persona each with own
+      habits + file, end-to-end at core level: file -> best candidate -> DMY confirm -> kind/state
+      assertions -> dedupe re-import adds 0 rows -> period totals -> JDBC v7 provenance (import_batch/
+      import_row) -> backup export/parse/restore preserves row counts. Personas: salarie-27 MAD,
+      weekly freelancer EUR, envelopes, debt snowball, bilingual FR/AR, windows-1256 bank CSV,
+      heavy 5k rows, messy/ambiguous, multi-currency flagged, arabizi, daret family, subtotal sheet.
+      Per-user reports committed at docs/virtual-users/ (index.md + 12 files). All 12 PASS.
+- [x] Final section-7 report + Darija phone-test checklist: docs/R1_FINAL_REPORT.md
 
 ## Test counts (honest labels)
-- Core JVM: 225/225 PASS locally (was 170 at baseline; +55 new: engine 34, migration 5, fixtures 16).
+- Core JVM: 226/226 PASS locally (was 170 at baseline; +56 new: engine 34, migration 5, fixtures 16, virtual users 1).
 - App module: 107 tests NOT RUN locally (no Android SDK/Gradle; JDK 11). New app code (R1.4) NOT COMPILED locally.
 
 ## Blockers
