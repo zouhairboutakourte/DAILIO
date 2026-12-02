@@ -31,6 +31,7 @@ data class ImportUiState(
     val destinations: Map<Int, ImportDestination> = emptyMap(),
     val msg: String = "",
     val batches: List<UniversalImportService.BatchInfo> = emptyList(),
+    val legacyBatches: List<UniversalImportService.LegacyBatchInfo> = emptyList(),
 )
 
 private sealed class LoadResult
@@ -47,13 +48,14 @@ class ExcelImportViewModel(private val testScope: kotlinx.coroutines.CoroutineSc
 
     fun cancel() { job?.cancel(); set { it.copy(busy = false, status = "cancelled") } }
 
-    fun refreshBatches(svc: UniversalImportService) = set { it.copy(batches = svc.batches()) }
+    fun refreshBatches(svc: UniversalImportService) = set { it.copy(batches = svc.batches(), legacyBatches = svc.legacyBatches()) }
 
     /** Reads + parses the picked document off the main thread (xlsx or csv). */
     fun load(svc: UniversalImportService, resolver: (String) -> ByteArray?, uriText: String, displayName: String) {
         job?.cancel()
         val keepBatches = _state.value.batches
-        set { ImportUiState(busy = true, status = "reading", fileName = displayName, batches = keepBatches,
+        val keepLegacy = _state.value.legacyBatches
+        set { ImportUiState(busy = true, status = "reading", fileName = displayName, batches = keepBatches, legacyBatches = keepLegacy,
             currencyCode = _state.value.currencyCode, periodRule = _state.value.periodRule) }
         job = scope.launch {
             val r = withContext(Dispatchers.IO) {
@@ -127,7 +129,7 @@ class ExcelImportViewModel(private val testScope: kotlinx.coroutines.CoroutineSc
             }
             if (r == null) set { it.copy(busy = false, msg = "import refused") }
             else set { it.copy(busy = false, plan = null, book = null, csvSheet = null, candidates = emptyList(), picked = null,
-                fileName = "", fileSha = "", msg = "done", batches = svc.batches()) }
+                fileName = "", fileSha = "", msg = "done", batches = svc.batches(), legacyBatches = svc.legacyBatches()) }
         }
     }
 
@@ -136,7 +138,18 @@ class ExcelImportViewModel(private val testScope: kotlinx.coroutines.CoroutineSc
             val r = withContext(Dispatchers.IO) {
                 try { svc.undo(id); "done" } catch (e: Throwable) { if (e is CancellationException) throw e; e.message ?: "undo refused" }
             }
-            set { it.copy(batches = svc.batches()) }
+            set { it.copy(batches = svc.batches(), legacyBatches = svc.legacyBatches()) }
+            onDone(r)
+        }
+    }
+
+    /** Same one-tap removal for a pre-R1 import (its undo payload lives in the setting table). */
+    fun undoLegacy(svc: UniversalImportService, id: String, onDone: (String) -> Unit) {
+        job = scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                try { svc.undoLegacy(id); "done" } catch (e: Throwable) { if (e is CancellationException) throw e; e.message ?: "undo refused" }
+            }
+            set { it.copy(batches = svc.batches(), legacyBatches = svc.legacyBatches()) }
             onDone(r)
         }
     }

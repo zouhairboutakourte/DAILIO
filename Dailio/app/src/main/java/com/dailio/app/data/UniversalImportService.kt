@@ -5,6 +5,7 @@ import com.dailio.core.*
 import java.io.File
 import java.time.ZoneId
 import java.util.UUID
+import org.json.JSONObject
 
 /**
  * R1 universal import write path. Currency, period rule and kinds are parameters, never constants.
@@ -165,6 +166,44 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
     fun batches(): List<BatchInfo> = helper.readableDatabase
         .rawQuery("SELECT id, file_name, created_at, row_count, undone FROM import_batch ORDER BY created_at DESC", null)
         .use { c -> buildList { while (c.moveToNext()) add(BatchInfo(c.getString(0), c.getString(1), c.getString(2), c.getInt(3), c.getInt(4) == 1)) } }
+
+    data class LegacyBatchInfo(val id: String, val rowCount: Int, val backupFile: String)
+
+    /** Pre-R1 imports stored their undo payload in the setting table as `excel.batch.<id>`
+     *  (rows JSON + backup file name; no import_batch/import_row, no file hash). Listed here so an
+     *  old import can still be removed with one tap, then re-imported fresh. */
+    fun legacyBatches(): List<LegacyBatchInfo> = helper.readableDatabase
+        .rawQuery("SELECT key, value FROM setting WHERE key LIKE 'excel.batch.%' ORDER BY rowid DESC", null)
+        .use { c -> buildList {
+            while (c.moveToNext()) {
+                val o = runCatching { JSONObject(c.getString(1)) }.getOrNull() ?: continue
+                add(LegacyBatchInfo(c.getString(0).removePrefix("excel.batch."),
+                    o.optJSONArray("rows")?.length() ?: 0, o.optString("backup")))
+            }
+        } }
+
+    /** Legacy undo, byte-compatible with the pre-R1 ExcelImportService payload: refuse if any
+     *  imported row was edited afterwards (a row the user deleted manually is simply skipped),
+     *  delete exactly the batch's rows, drop the setting row. One transaction for everything. */
+    fun undoLegacy(id: String): Int {
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            val json = ledger.getSetting("excel.batch.$id") ?: error("Unknown import")
+            val a = JSONObject(json).getJSONArray("rows")
+            val expected = (0 until a.length()).map { decodeLegacyRow(a.getJSONObject(it)) }
+            val current = helper.all().associateBy { it.id }
+            check(expected.all { current[it.id] == null || current[it.id] == it }) { "Imported rows edited; undo refused to protect later work" }
+            var count = 0
+            expected.forEach { count += helper.delete(it.id) }
+            db.delete("setting", "key = ?", arrayOf("excel.batch.$id"))
+            db.setTransactionSuccessful()
+            return count
+        } finally { db.endTransaction() }
+    }
+
+    private fun decodeLegacyRow(j: JSONObject) = FinanceTransaction(j.getLong("id"), j.getString("description"),
+        j.getLong("amount"), TransactionType.valueOf(j.getString("type")), j.getString("category"), j.getLong("at"))
 
     /** Undo keeps its protection: if any imported row (transaction or destination entity) was edited
      *  afterwards, undo refuses and rolls back. One transaction for everything. */

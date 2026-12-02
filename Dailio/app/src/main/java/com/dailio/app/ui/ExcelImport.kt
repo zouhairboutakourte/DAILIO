@@ -67,6 +67,7 @@ private fun displayName(ctx:android.content.Context,uri:android.net.Uri):String 
     val vm:ExcelImportViewModel=if(testScope!=null) remember { ExcelImportViewModel(testScope) } else androidx.lifecycle.viewmodel.compose.viewModel()
     val s by vm.state.collectAsState()
     var undoId by remember { mutableStateOf<String?>(null) }
+    var undoLegacyId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         vm.refreshBatches(svc)
         if(s.currencyCode.isEmpty()) vm.setCurrency(Ui.code)
@@ -155,9 +156,13 @@ private fun displayName(ctx:android.content.Context,uri:android.net.Uri):String 
             OutlinedButton(onClick={ s.picked?.let { vm.pick(it) } }) { Text(Ui.t("xi.cancel")) }
         }
         s.batches.forEach { b -> if(!b.undone) OutlinedButton(modifier=Modifier.semantics { contentDescription=Ui.t("xi.undo")+" "+b.fileName },onClick={ undoId=b.id }) { Text(Ui.t("xi.undo")+" "+b.fileName+" ("+b.id.take(8)+")") } }
+        s.legacyBatches.forEach { b -> OutlinedButton(modifier=Modifier.semantics { contentDescription=Ui.t("xi.undo_legacy")+" "+b.id.take(8) },onClick={ undoLegacyId=b.id }) { Text(Ui.t("xi.undo_legacy")+" ("+b.id.take(8)+", "+b.rowCount+")") } }
         Msg(s.msg)
     }
     undoId?.let { id -> AlertDialog(onDismissRequest={undoId=null},title={Text(Ui.t("xi.undo"))},text={Text(Ui.t("xi.undo_explain"))},
         confirmButton={TextButton(onClick={ vm.undo(svc,id) { };undoId=null;bump() }) {Text(Ui.t("xi.undo"))}},
         dismissButton={TextButton(onClick={undoId=null}) {Text(Ui.t("xi.cancel"))}}) }
+    undoLegacyId?.let { id -> AlertDialog(onDismissRequest={undoLegacyId=null},title={Text(Ui.t("xi.undo_legacy"))},text={Text(Ui.t("xi.undo_explain"))},
+        confirmButton={TextButton(onClick={ vm.undoLegacy(svc,id) { };undoLegacyId=null;bump() }) {Text(Ui.t("xi.undo_legacy"))}},
+        dismissButton={TextButton(onClick={undoLegacyId=null}) {Text(Ui.t("xi.cancel"))}}) }
 }

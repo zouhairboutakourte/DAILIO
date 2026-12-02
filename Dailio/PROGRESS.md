@@ -140,3 +140,10 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 - Bundle: dailio-r1-import-vc8.bundle (HEAD 106d0c0), SHA-256 5c54b97bf97ae1b45c0fb0b8ccd289366baa54ab0a9517a1e0ee2f37024f4070, verified by fresh clone: core 232/232, app 103/103 PASS.
 - Secrets scan of ALL 19 branch commits: no keystore file, no password strings (a mid-night mistake that committed them in two unpushed commits was caught and fixed by local history rewrite before any push; branch is fully clean).
 - Drive: bundle uploaded (id 18u5HiyRy0xdASULv4MD-ZwrxCY2Dzpvc). APK NOT uploaded: Drive quota full (16,099,908,830 / 16,106,127,360 bytes, ~6.2 MB free < 17.4 MB needed). APK ready locally at /downloads/dailio-2.1.1-r1-vc8-debug.apk.
+
+## Post-R1 phone-test fix: legacy import undo restored (vc9 / 2.1.2-r1)
+- User GO (Dec 2): an import made with the old APK (payload `excel.batch.*` in the setting table) must be removable with one tap in vc8, then re-imported fresh.
+- UniversalImportService: legacyBatches() lists `excel.batch.*` payloads (id, rowCount, backup file); undoLegacy(id) is byte-compatible with the pre-R1 payload: refuses on any later edit (a manually deleted row is skipped), deletes exactly the batch rows, drops the setting row, one transaction.
+- ViewModel + panel: legacy batches listed under the R1 batches with their own confirm dialog; new key xi.undo_legacy in all 6 language packs. No empty-state hint, no preview-only label (not approved).
+- Tests: LegacyImportUndoTest (5): listed separately from R1 batches, removes exactly its rows and keeps later work, refuses after edit and rolls back, skips a manually deleted row, refuses unknown id.
+- Suites: core 232/232, app 108/108 PASS local (Robolectric/JVM, not CI).
