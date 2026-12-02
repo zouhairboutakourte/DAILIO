@@ -36,7 +36,7 @@ class ExcelImportUiStatusTest {
         fun row(vararg s:String)=s.map { XlsxCell(it) }
         val book=XlsxBook(listOf(XlsxSheet("Dépenses",listOf(row("Date","Catégorie","Description","Montant (DH)"),row("2027-03-27","Food","Tea","12.50")))))
         try {
-            rule.setContent {MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,secondary=Green,background=Navy,surface=PanelBg,onPrimary=Navy,onSurface=MainText)) {Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {ExcelImportPanel(st,{},book)}}}
+            rule.setContent {MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,secondary=Green,background=Navy,surface=PanelBg,onPrimary=Navy,onSurface=MainText)) {Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {ExcelImportPanelLegacy(st,{},book)}}}
             rule.onNodeWithText(Ui.t("xi.st.none")).performScrollTo().assertExists()
             rule.onNodeWithText(Ui.t("xi.pick")).performScrollTo().assertIsEnabled()
             if(code=="MAD") {

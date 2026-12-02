@@ -24,7 +24,8 @@ private fun fileInfo(ctx:android.content.Context,uri:android.net.Uri):String = t
         } else "" }.orEmpty()
 } catch(e:Exception) { "" }
 internal fun ltr(s:String)=if(Ui.profile.isRtl) "\u2066"+s+"\u2069" else s
-@Composable internal fun ExcelImportPanel(st:AppState,bump:()->Unit,initialBook:XlsxBook?=null,initialPicked:String="") {
+/** Phase-1 panel kept unchanged for its existing UI tests. The R1 flow is [ExcelImportPanel]. */
+@Composable internal fun ExcelImportPanelLegacy(st:AppState,bump:()->Unit,initialBook:XlsxBook?=null,initialPicked:String="") {
     val ctx=LocalContext.current;val svc=remember(st) { ExcelImportService(st.helper,ctx) }
     var book by remember { mutableStateOf(initialBook) }
     var candidate by remember { mutableStateOf(initialBook?.let { XlsxImport.candidates(it).firstOrNull { c -> c.sheet=="Dépenses" } }) }
@@ -138,4 +139,99 @@ internal fun ltr(s:String)=if(Ui.profile.isRtl) "\u2066"+s+"\u2069" else s
             headers.forEachIndexed { i,h -> DropdownMenuItem(text={Text("${ltr("${i+1}.")} $h")},onClick={onSelect(i);open=false}) }
         }
     }
+}
+
+/* ===================== R1 universal import flow (ViewModel + StateFlow, Dispatchers.IO) ===================== */
+
+private fun displayName(ctx:android.content.Context,uri:android.net.Uri):String = try {
+    ctx.contentResolver.query(uri,null,null,null,null)?.use { c ->
+        if(c.moveToFirst()) { val n=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if(n>=0) c.getString(n).orEmpty() else "" } else "" }.orEmpty()
+} catch(e:Exception) { "" }
+
+@Composable internal fun ExcelImportPanel(st:AppState,bump:()->Unit) {
+    val ctx=LocalContext.current
+    val svc=remember(st) { UniversalImportService(st.helper,ctx) }
+    val vm:ExcelImportViewModel=androidx.lifecycle.viewmodel.compose.viewModel()
+    val s by vm.state.collectAsState()
+    var undoId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        vm.refreshBatches(svc)
+        if(s.currencyCode.isEmpty()) vm.setCurrency(Ui.code)
+        vm.setPeriod(Ui.profile.period)
+    }
+    fun resolver(uriText:String):ByteArray? = ctx.contentResolver.openInputStream(android.net.Uri.parse(uriText))?.use { input ->
+        val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192)
+        while(true) { val n=input.read(buf);if(n<0) break;require(out.size()+n<=12*1024*1024) { "12 MB maximum" };out.write(buf,0,n) };out.toByteArray() }
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) {
+            try { ctx.contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch(_:Exception) { }
+            vm.load(svc,::resolver,uri.toString(),displayName(ctx,uri).ifEmpty { uri.lastPathSegment.orEmpty() })
+        }
+    }
+    fun stateLabel(st2:ImportState)=Ui.t("xi.state."+st2.name.lowercase())
+    Panel(Ui.t("xi.title")) {
+        Line(if(s.status.isEmpty()) Ui.t("xi.st.none") else s.fileName+" | "+s.status)
+        Row {
+            Button(enabled=!s.busy,onClick={ picker.launch(arrayOf("*/*")) }) { Text(Ui.t("xi.pick")) }
+            if(s.busy) OutlinedButton(onClick={ vm.cancel() }) { Text(Ui.t("xi.cancel_busy")) }
+        }
+        if(s.alreadyImported) Line(Ui.t("xi.already"),Cyan)
+        if(s.candidates.isNotEmpty()) {
+            Line(Ui.t("xi.choose_sheet"))
+            s.candidates.take(8).forEach { c ->
+                val mark=if(c==s.picked) "* " else ""
+                OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={ vm.pick(c) }) {
+                    Text(ltr("$mark${c.sheet} | ${c.profile.name} | ${Ui.t("xi.confidence")} ${c.score} | ${stateLabel(c.state)}"))
+                }
+            }
+            Line(Ui.t("xi.currency_pick"))
+            var cur by remember { mutableStateOf("") }
+            LaunchedEffect(s.currencyCode) { cur=s.currencyCode }
+            Field(Ui.t("xi.currency_pick"),cur,{ cur=it;Currencies.find(it)?.let { c -> vm.setCurrency(c.code) } },false)
+            Line(Ui.t("xi.period_pick"))
+            Row {
+                OutlinedButton(onClick={ vm.setPeriod(PeriodRule.CalendarMonth) }) { Text(Ui.t("xi.period_calendar")+(if(s.periodRule==PeriodRule.CalendarMonth) " *" else "")) }
+                OutlinedButton(onClick={ vm.setPeriod(PeriodRule.Weekly(java.time.DayOfWeek.MONDAY)) }) { Text(Ui.t("xi.period_weekly")+(if(s.periodRule is PeriodRule.Weekly) " *" else "")) }
+            }
+            var dayText by remember { mutableStateOf(((s.periodRule as? PeriodRule.MonthlyFromDay)?.day ?: ((Ui.profile.period as? PeriodRule.MonthlyFromDay)?.day ?: 1)).toString()) }
+            Row {
+                OutlinedButton(onClick={ dayText.toIntOrNull()?.let { if(it in 1..31) vm.setPeriod(PeriodRule.MonthlyFromDay(it)) } }) {
+                    Text(Ui.t("xi.period_monthly")+(if(s.periodRule is PeriodRule.MonthlyFromDay) " *" else ""))
+                }
+                Field("1-31",dayText,{ dayText=it.filter { ch -> ch.isDigit() };dayText.toIntOrNull()?.let { d -> if(d in 1..31) vm.setPeriod(PeriodRule.MonthlyFromDay(d)) } },true)
+            }
+            Button(enabled=!s.busy && s.picked!=null && Currencies.find(s.currencyCode)!=null,onClick={
+                Currencies.find(s.currencyCode)?.let { vm.preview(svc,it) }
+            }) { Text(Ui.t("xi.preview")) }
+        }
+        s.plan?.let { p ->
+            Line("${Ui.t("xi.fresh")}: ${p.fresh.size} | ${Ui.t("xi.duplicates")}: ${p.duplicates}")
+            if(p.held.isNotEmpty()) Line("${Ui.t("xi.held")}: ${p.held.size}",Red)
+            if(p.needsAttention.isNotEmpty()) Line("${Ui.t("xi.attention")}: ${p.needsAttention.size}",Red)
+            val rej=p.parsed.byState[ImportState.REJECTED]?.size ?: 0
+            if(rej>0) Line("${Ui.t("xi.rejected")}: $rej")
+            p.totals.toList().sortedBy { it.first.start }.forEach { (period,total) ->
+                Line(ltr("${period.start} / ${period.endInclusive}: ${Ui.money(total)}"))
+            }
+            Line(Ui.t("xi.rows"))
+            var page by remember(p) { mutableStateOf(0) }
+            Row { OutlinedButton(enabled=page>0,onClick={page--}) { Text("<") }; Text(" ${page+1}/${((p.parsed.rows.size+49)/50).coerceAtLeast(1)} ",color=MainText);OutlinedButton(enabled=(page+1)*50<p.parsed.rows.size,onClick={page++}) { Text(">") } }
+            p.parsed.rows.drop(page*50).take(50).forEach { r ->
+                Line(ltr("#${r.line} ${r.date?:"-"} | ${r.amount?.let { Ui.money(it) }?:"-"} | ${r.kind?:"-"} | ${r.category} | ${r.description} [${stateLabel(r.state)}]"),
+                    if(r.state==ImportState.REJECTED) Muted else MainText)
+            }
+            if(p.unknownCategories.isNotEmpty()) {
+                Line(p.unknownCategories.joinToString(", "))
+                Row { Checkbox(s.approved,{ vm.setApproved(it) });Text(Ui.t("xi.approve"),color=MainText) }
+            }
+            Line(Ui.t("xi.backup"))
+            Button(enabled=!s.busy && p.fresh.isNotEmpty() && (p.unknownCategories.isEmpty() || s.approved),onClick={ vm.confirm(svc);bump() }) { Text(Ui.t("xi.confirm")) }
+            OutlinedButton(onClick={ s.picked?.let { vm.pick(it) } }) { Text(Ui.t("xi.cancel")) }
+        }
+        s.batches.forEach { b -> if(!b.undone) OutlinedButton(onClick={ undoId=b.id }) { Text(Ui.t("xi.undo")+" "+b.fileName+" ("+b.id.take(8)+")") } }
+        Msg(s.msg)
+    }
+    undoId?.let { id -> AlertDialog(onDismissRequest={undoId=null},title={Text(Ui.t("xi.undo"))},text={Text(Ui.t("xi.undo_explain"))},
+        confirmButton={TextButton(onClick={ vm.undo(svc,id) { };undoId=null;bump() }) {Text(Ui.t("xi.undo"))}},
+        dismissButton={TextButton(onClick={undoId=null}) {Text(Ui.t("xi.cancel"))}}) }
 }

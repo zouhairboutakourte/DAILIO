@@ -36,7 +36,7 @@ class ExcelImportUiTest {
         fun row(vararg s:String)=s.map { XlsxCell(it) }
         val book=XlsxBook(listOf(XlsxSheet("Dépenses",listOf(row("Date","Catégorie","Description","Montant (DH)"),row("2027-03-27","Food","Tea","12.50"),row("2027-03-28","Transport","Bus","7.00")))))
         try {
-            rule.setContent {MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,secondary=Green,background=Navy,surface=PanelBg,onPrimary=Navy,onSurface=MainText)) {CompositionLocalProvider(LocalLayoutDirection provides if(lang=="ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {ExcelImportPanel(st,{},book)}}}}
+            rule.setContent {MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,secondary=Green,background=Navy,surface=PanelBg,onPrimary=Navy,onSurface=MainText)) {CompositionLocalProvider(LocalLayoutDirection provides if(lang=="ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {ExcelImportPanelLegacy(st,{},book)}}}}
             shot("$lang-mapping")
             rule.onNodeWithText(t("preview")).performScrollTo().performClick();rule.waitForIdle();assertTrue(st.repo.all().isEmpty())
             rule.onNodeWithText(t("confirm")).performScrollTo().assertIsNotEnabled();shot("$lang-preview")

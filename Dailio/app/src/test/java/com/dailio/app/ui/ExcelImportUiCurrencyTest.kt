@@ -39,7 +39,7 @@ class ExcelImportUiCurrencyTest {
         if(formatRow) rows+=listOf(XlsxCell("2027-03-29"),XlsxCell("Food"),XlsxCell("Bread"),XlsxCell("3.00",java.math.BigDecimal("3.00"),foreignCurrency=true))
         val book=XlsxBook(listOf(XlsxSheet("Dépenses",rows)))
         try {
-            rule.setContent {MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,secondary=Green,background=Navy,surface=PanelBg,onPrimary=Navy,onSurface=MainText)) {CompositionLocalProvider(LocalLayoutDirection provides if(lang=="ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {ExcelImportPanel(st,{},book)}}}}
+            rule.setContent {MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,secondary=Green,background=Navy,surface=PanelBg,onPrimary=Navy,onSurface=MainText)) {CompositionLocalProvider(LocalLayoutDirection provides if(lang=="ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {ExcelImportPanelLegacy(st,{},book)}}}}
             rule.onNodeWithText(Ui.t("xi.preview")).performScrollTo().performClick();rule.waitForIdle()
             val bidi=rule.onAllNodesWithText("\u2066",substring=true).fetchSemanticsNodes().size
             println("BIDI_ISOLATE_NODES lang=$lang count=$bidi")

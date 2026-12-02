@@ -43,7 +43,7 @@ class ExcelImportUiRestoreTest {
     }
     private fun uriOf(f:File)=android.net.Uri.fromFile(f).toString()
     private fun begin(uri:String,tester:androidx.compose.ui.test.junit4.StateRestorationTester,st:AppState) {
-        tester.setContent {MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,secondary=Green,background=Navy,surface=PanelBg,onPrimary=Navy,onSurface=MainText)) {Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {ExcelImportPanel(st,{},null,uri)}}}
+        tester.setContent {MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,secondary=Green,background=Navy,surface=PanelBg,onPrimary=Navy,onSurface=MainText)) {Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {ExcelImportPanelLegacy(st,{},null,uri)}}}
     }
     private fun waitRead() { rule.waitUntil(15000) { rule.onAllNodesWithText(Ui.t("xi.st.ok"),substring=true).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithText(Ui.t("xi.st.fail"),substring=true).fetchSemanticsNodes().isNotEmpty() } }
 
