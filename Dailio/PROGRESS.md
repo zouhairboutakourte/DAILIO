@@ -98,3 +98,9 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
       CONFLICT for the user, never silent), undo exactness + edit-refusal, fixture R kinds.
 - Core JVM: 232/232 PASS (was 226; +6 new).
 - App side (build agent): Robolectric tests, legacy cleanup, picker UI, quality, vc8 build.
+
+## R1 continuation - Stage A (app service destination support)
+- UniversalImportService rewritten: plan() builds DestinationSnapshot, dedupes held-kind rows vs readDestinationTxs, per-line destination suggestions.
+- confirm(destinations) validates against live snapshot inside the same transaction, writes via ImportWrite.writeRow; destination rows recorded in import_row.state as DEST|<table>|<amountMinor>|<paidOn>|<monthOr->|<origState> (no schema change).
+- undo() splits legacy vs DEST rows, checks markedCount == expected (refuses on edit), helper.delete + undoMarked + undoDaretRows + batch undone=1 in one transaction.
+- :app:compileDebugKotlin OK; existing app suite 107/107 PASS local (Robolectric), NOT phone-tested.
