@@ -70,10 +70,12 @@ Date: 2026-12-02 (overnight run, sandbox, no phone)
   keeps import_batch/import_row counts; re-import adds 0 rows; undo-batch path exercised in fixtures.
 - MOCK TESTED: none new (engine is pure; no mocks used).
 - NEEDS-PHONE: device performance on 50k rows, RTL rendering, contentDescription, real-file picker flow.
-- NOT VERIFIED (not runnable here): app module 107 tests + new R1.4 app files NOT COMPILED locally
-  (no Android SDK/Gradle, JDK 11). Build agent must compile and run them before any phone verdict.
-- Robolectric migration test: covered by JDBC equivalent (LedgerMigrationV7Test); a Robolectric copy
-  was not added because the app module cannot run here.
+- APP MODULE (build agent, Android SDK): compiled and ran - 107/107 PASS (25 suites). The suite IS
+  Robolectric-based (robolectric:4.14.1, app/build.gradle.kts:47; 18 test classes including
+  LedgerMigrationAndroidTest with @RunWith(RobolectricTestRunner)). Two build fixes were needed and
+  committed (5274907): a smart-cast compile error in UniversalImportService and v6->v7 schema
+  expectations in 4 tests. An earlier claim of "no Robolectric anywhere" was a buggy grep - wrong,
+  corrected here. The JDBC LedgerMigrationV7Test (5) complements, not replaces, this.
 
 ## Problems fixed during R1
 - Kind-keyword precedence: specific kinds (debt/credit/saving) now win over generic EXPENSE.
@@ -90,6 +92,10 @@ Date: 2026-12-02 (overnight run, sandbox, no phone)
   3.1 (push backup) and the Actions artifact depend on the push path sorted with the user.
 - Property-based money/dedupe tests: covered by deterministic fixture/virtual-user assertions instead
   (no property library in the offline toolchain).
+- No app-level tests exist yet for the R1.4 import panel / ViewModel / UniversalImportService.confirm
+  path; coverage there is core-level only (UniversalImportTest, LedgerMigrationV7Test,
+  ImportFixturesTest, VirtualUsersR1Test). A Robolectric test for confirm() was proposed and is held
+  pending the user's decision.
 
 ## APK
 - Not built in this sandbox. No link exists; none is claimed. Package must stay com.dailio.app,
