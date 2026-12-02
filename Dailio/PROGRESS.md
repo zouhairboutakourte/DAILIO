@@ -49,12 +49,21 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
       ExcelImportViewModel (StateFlow, Dispatchers.IO, cancel), new panel flow; 4 hardcoded links gone from
       the active flow; legacy panel kept for its tests (commit 49f7dcb)
       APP CODE NOT COMPILED LOCALLY (no SDK) — build agent must compile + run the 107 app tests.
-- [ ] R1.5 performance: 50k-row fixture + measured timing (next)
-- [ ] Fixtures A-Q + >=10 virtual users + per-user reports (next)
+- [x] R1.5 performance: XlsxRead limits now configurable (Limits.LARGE opt-in; defaults unchanged).
+      Fixture M (50,000 rows): single parseSheet ~5-16 s, full candidate selection ~26 s, measured on this
+      sandbox (JDK 11.0.30, shared container). Real device numbers NEEDS-PHONE.
+- [x] Fixtures A-Q: 16 acceptance tests (commit below): precision/recall A-E = 1.0/1.0, B/L/Q zero
+      double-count, re-import idempotent (Dedupe), J honest states, K foreign-currency flagged,
+      N malicious refused (injection neutralized, zip bomb capped, corrupt refused, .xlsm rejected),
+      O encodings/delimiters, P arabizi/Arabic-Indic/RTL, Q subtotals rejected.
+      Found+fixed en route: kind-keyword precedence (debt/credit before generic expense), candidate
+      tie-break by mapping completeness, bestCandidates preselection, case-sensitive month-year parsing,
+      running-sum rejection now requires a blank label (no false reject of real rows).
+- [ ] >=10 virtual users + per-user reports (next)
 - [ ] Final section-7 report + Darija phone-test checklist
 
 ## Test counts (honest labels)
-- Core JVM: 209/209 PASS locally (was 170 at baseline; +39 new: engine 34, migration 5).
+- Core JVM: 225/225 PASS locally (was 170 at baseline; +55 new: engine 34, migration 5, fixtures 16).
 - App module: 107 tests NOT RUN locally (no Android SDK/Gradle; JDK 11). New app code (R1.4) NOT COMPILED locally.
 
 ## Blockers

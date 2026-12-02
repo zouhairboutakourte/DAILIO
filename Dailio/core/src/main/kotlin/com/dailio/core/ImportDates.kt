@@ -15,9 +15,12 @@ object ImportDates {
     /** "Oct 2026" / "octobre 2026" -> first day of the month (no day present). */
     fun monthYear(t: String): LocalDate? {
         if (!MONTH_YEAR.matches(t)) return null
-        for (locale in LOCALES) for (fmt in listOf("MMM uuuu", "MMMM uuuu")) {
-            runCatching {
-                return YearMonth.parse(t, DateTimeFormatter.ofPattern(fmt, locale).withResolverStyle(ResolverStyle.STRICT)).atDay(1)
+        // java.time month names are case-sensitive; normalized text is lowercase, so try both.
+        for (v in listOf(t, t.replaceFirstChar { it.uppercase() })) {
+            for (locale in LOCALES) for (fmt in listOf("MMM uuuu", "MMMM uuuu")) {
+                runCatching {
+                    return YearMonth.parse(v, DateTimeFormatter.ofPattern(fmt, locale).withResolverStyle(ResolverStyle.STRICT)).atDay(1)
+                }
             }
         }
         return null

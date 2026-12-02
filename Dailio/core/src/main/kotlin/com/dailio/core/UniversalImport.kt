@@ -98,7 +98,9 @@ object UniversalImport {
                     mapHeaders(s.name, i, headerTexts(r), s.rows, p)
                 }.maxByOrNull { it.score }
             }
-        }.sortedByDescending { it.score }
+        }.sortedWith(compareByDescending<SheetCandidate> { it.score }
+            .thenByDescending { it.mappings.size + (if (it.incomeColumn != null && it.expenseColumn != null) 2 else 0) }
+            .thenBy { it.profile.id })
 
     private fun amountOf(raw: String, number: BigDecimal?, currency: Currency, decHint: Char): Money? {
         if (number != null) return runCatching { Money(number.movePointRight(currency.decimals).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()) }.getOrNull()
@@ -106,6 +108,23 @@ object UniversalImport {
         if (t.any { it.isLetter() }) return null
         return AmountParser.parseOrNull(t, currency, decHint)?.let { Money(it.minor) }
     }
+
+    /**
+     * Best candidate per sheet: among CONFIRMED/SUGGESTED candidates, the one whose parse yields the
+     * most fully-understood (importable) rows; ties break on score. The UI still lists every candidate
+     * with its score — this only chooses the preselection, exactly what a careful user would pick.
+     */
+    fun bestCandidates(book: XlsxBook, profiles: List<ImportProfile> = ImportProfile.builtIns(), currency: Currency? = null): List<SheetCandidate> =
+        candidates(book, profiles).groupBy { it.sheet }.values.map { group ->
+            group.filter { it.state == ImportState.CONFIRMED || it.state == ImportState.SUGGESTED }
+                .maxByOrNull { c ->
+                    val cur = currency ?: c.profile.currency?.let { Currencies.get(it) } ?: Currencies.MAD
+                    val sheet = book.sheets.first { it.name == c.sheet }
+                    parseSheet(sheet, c, cur).rows.count { r ->
+                        (r.state == ImportState.CONFIRMED || r.state == ImportState.SUGGESTED) && r.date != null && r.amount != null && r.kind != null
+                    } * 1000 + c.score
+                } ?: group.maxByOrNull { it.score }!!
+        }
 
     /** Parse one sheet with one confirmed candidate into row states (design note sections 4-6). */
     fun parseSheet(sheet: XlsxSheet, c: SheetCandidate, currency: Currency): UniversalParsed {
@@ -150,7 +169,7 @@ object UniversalImport {
             val rejected = when {
                 ImportClassify.isRejectLabel(p, label) -> "structural row (subtotal/total/opening balance)"
                 ImportClassify.isEvidenceLess(amtNumber, date, desc) -> "amount without date or description"
-                ImportClassify.runningSumReject(listOf(amtNumber), 0, running) -> "subtotal (equals running sum)"
+                desc.isBlank() && cat.isBlank() && ImportClassify.runningSumReject(listOf(amtNumber), 0, running) -> "subtotal (equals running sum)"
                 else -> null
             }
             if (amtNumber != null && rejected == null) running = running.add(amtNumber)

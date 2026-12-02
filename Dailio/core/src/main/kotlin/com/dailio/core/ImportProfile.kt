@@ -100,12 +100,13 @@ data class ImportProfile(
                 ImportField.CATEGORY to listOf("catégorie", "categorie", "category", "categoría", "الفئة", "فئة", "sinf", "type"),
                 ImportField.KIND to listOf("kind", "nature", "النوع", "sens", "direction"),
             ),
+            // Order matters: specific kinds are checked before generic EXPENSE (design note section 5).
             kindKeywords = mapOf(
                 TxKind.INCOME to listOf("salaire", "salary", "revenu", "revenue", "income", "راتب", "دخل", "dkhol", "vente", "sale"),
-                TxKind.EXPENSE to listOf("dépense", "depense", "expense", "masrouf", "مصروف", "achat", "شراء", "payment", "paiement"),
                 TxKind.SAVING to listOf("épargne", "epargne", "saving", "savings", "daret", "توفير", "ادخار", "tawfir"),
                 TxKind.DEBT_PAYMENT to listOf("dette", "debt", "dayn", "دين", "سداد", "remboursement"),
                 TxKind.CREDIT_PAYMENT to listOf("crédit", "credit", "khlass", "خلاص", "قرض", "loan", "echeance", "échéance"),
+                TxKind.EXPENSE to listOf("dépense", "depense", "expense", "masrouf", "مصروف", "achat", "شراء"),
             ),
             rejectKeywords = listOf("total", "sous-total", "sous total", "subtotal", "solde initial", "opening balance",
                 "report", "carry forward", "carried forward", "balance", "المجموع", "مجموع", "رصيد افتتاحي", "الرصيد"),

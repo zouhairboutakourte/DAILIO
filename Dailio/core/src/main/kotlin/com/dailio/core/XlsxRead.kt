@@ -13,6 +13,11 @@ data class XlsxBook(val sheets: List<XlsxSheet>)
 
 /** Bounded read-only OOXML parser. Never evaluates formulas, opens relationships or makes network requests. */
 object XlsxRead {
+    /** Safety bounds. Defaults are the shipped values; LARGE is an explicit opt-in for big files (R1.5). */
+    data class Limits(val maxBytes: Int = 12*1024*1024, val maxRows: Int = 20000, val maxCols: Int = 200,
+                      val maxPartBytes: Int = 4*1024*1024, val maxTotalBytes: Int = 12*1024*1024, val maxEntries: Int = 500) {
+        companion object { val LARGE = Limits(24*1024*1024, 60000, 200, 16*1024*1024, 32*1024*1024, 500) }
+    }
     private fun Element.elements(tag: String) = getElementsByTagNameNS("*",tag).let { n -> (0 until n.length).map { n.item(it) as Element } }
     private fun xml(b: ByteArray): Element {
         // OOXML is UTF-8. Refuse alternate encodings before XML parsing to make the DTD check reliable.
@@ -25,20 +30,20 @@ object XlsxRead {
         parser.setEntityResolver { _,_ -> throw XlsxException("External entity refused") }
         return parser.parse(b.inputStream()).documentElement
     }
-    fun read(bytes:ByteArray):XlsxBook {
-        try { return readSafe(bytes) } catch(e:XlsxException) { throw e } catch(e:Exception) { throw XlsxException("Invalid or damaged .xlsx") }
+    fun read(bytes:ByteArray, limits:Limits=Limits()):XlsxBook {
+        try { return readSafe(bytes,limits) } catch(e:XlsxException) { throw e } catch(e:Exception) { throw XlsxException("Invalid or damaged .xlsx") }
     }
-    private fun readSafe(bytes:ByteArray):XlsxBook {
-        if (bytes.size>12*1024*1024 || bytes.size<4 || bytes[0]!=80.toByte() || bytes[1]!=75.toByte()) throw XlsxException("Choose a valid .xlsx (12 MB maximum)")
+    private fun readSafe(bytes:ByteArray,limits:Limits):XlsxBook {
+        if (bytes.size>limits.maxBytes || bytes.size<4 || bytes[0]!=80.toByte() || bytes[1]!=75.toByte()) throw XlsxException("Choose a valid .xlsx (12 MB maximum)")
         val parts=mutableMapOf<String,ByteArray>(); var total=0
         ZipInputStream(bytes.inputStream()).use { z ->
             var count=0
             while(true) {
-                val e=z.nextEntry?:break; if (++count>500) throw XlsxException("Too many ZIP entries")
+                val e=z.nextEntry?:break; if (++count>limits.maxEntries) throw XlsxException("Too many ZIP entries")
                 val wanted=e.name in listOf("xl/workbook.xml","xl/_rels/workbook.xml.rels","xl/styles.xml","xl/sharedStrings.xml") || e.name.matches(Regex("xl/worksheets/[^/]+\\.xml"))
                 if(!wanted) continue
                 val out=java.io.ByteArrayOutputStream(); val buf=ByteArray(8192)
-                while(true) { val n=z.read(buf); if(n<0) break; total+=n; if(out.size()+n>4*1024*1024 || total>12*1024*1024) throw XlsxException("Expanded workbook too large"); out.write(buf,0,n) }
+                while(true) { val n=z.read(buf); if(n<0) break; total+=n; if(out.size()+n>limits.maxPartBytes || total>limits.maxTotalBytes) throw XlsxException("Expanded workbook too large"); out.write(buf,0,n) }
                 if(parts.put(e.name,out.toByteArray())!=null) throw XlsxException("Duplicate workbook part")
             }
         }
@@ -61,12 +66,12 @@ object XlsxRead {
             val sheet=xml(parts[path]?:throw XlsxException("Sheet missing")); val rows=mutableMapOf<Int,List<XlsxCell?>>()
             sheet.elements("row").forEachIndexed { index,row ->
                 val rn=(row.getAttribute("r").toIntOrNull()?:index+1)-1
-                if(rn !in 0..19999) throw XlsxException("Maximum 20000 rows")
+                if(rn !in 0 until limits.maxRows) throw XlsxException("Maximum "+limits.maxRows+" rows")
                 val cells=mutableMapOf<Int,XlsxCell>(); var auto=0
                 row.elements("c").forEach { c ->
                     val ref=c.getAttribute("r"); val letters=ref.takeWhile { it.isLetter() }
                     val col=if(letters.isEmpty()) auto else letters.fold(0) { a,ch -> a*26+(ch.uppercaseChar()-'A'+1) }-1; auto=col+1
-                    if(col !in 0..199) throw XlsxException("Maximum 200 columns")
+                    if(col !in 0 until limits.maxCols) throw XlsxException("Maximum "+limits.maxCols+" columns")
                     val v=c.elements("v").firstOrNull()?.textContent.orEmpty()
                     val cell=when(c.getAttribute("t")) {
                         "s" -> XlsxCell(strings.getOrNull(v.toIntOrNull()?:-1)?:throw XlsxException("Invalid shared string"))
