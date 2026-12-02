@@ -10,8 +10,8 @@ android {
         applicationId = "com.dailio.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.0.1"
+        versionCode = 7
+        versionName = "2.1.0-r1"
     }
     // Fixed DEBUG key, DAILIO only, dev/test builds only (NOT a release key). Same key for every build so updates install over each other.
     signingConfigs {

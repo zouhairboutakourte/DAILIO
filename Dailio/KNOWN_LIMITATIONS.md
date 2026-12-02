@@ -1,9 +1,9 @@
 # Known limitations
-- Nothing was run on Actions or a phone yet. First build may fail (Gradle/Compose/manifest) and need fixes.
+- Nothing on this branch was run on Actions or a phone yet (push blocked; see PROGRESS.md). First build may fail (Gradle/Compose/manifest) and need fixes.
 - The 10 new screens are plain and in French. Arabic labels and RTL layout are not done or checked.
 - Old Accueil tab and new Tableau tab show different numbers on purpose (different rules). Not merged.
 - Old categories written in English (Food, Work) are not renamed; they show as uncategorized in the new Budget until the user uses the French names.
-- CSV only, no real .xlsx. Export is by share sheet (text). Import is by paste. Limit about 200,000 characters.
+- XLSX import exists (Apache POI) with preview and undo. CSV export is by share sheet (text). R1 (universal import engine) is in progress on this branch: mapping profiles, confidence scoring, multi-sheet, encodings, large files.
 - Reminders: one inexact check a day around 9:00, started only from Réglages. Battery savers (Xiaomi, Huawei, Oppo) may block them. Budget alerts are not sent as notifications yet.
 - Parser vocabulary is small. Unknown words are asked, never guessed.
 - Daret and goals have no delete or edit screen (data is kept). Debts and notebooks neither.
