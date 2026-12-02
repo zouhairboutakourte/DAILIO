@@ -1,0 +1,11 @@
+# Known issues and limits
+- CI: NOT VERIFIED via GitHub Actions. Nothing was pushed (no token approved). The CI workflow triggers on push to dev and dailio/**; run it after a push of dailio/full-build, then compare the APK signing certificate with 664e7f97df6135684012da0991c59cb95e968b841b2c56d37aba0d8a61c53baf.
+- NOT TESTED on phone: all UI, file pickers (backup, Excel), notifications, RTL layout, charts in the dashboard.
+- Excel report opened in LibreOffice and read with openpyxl, not in Microsoft Excel. XLSX import is not built.
+- Spanish and Darija texts need native review before release.
+- News tab is a placeholder: no source, no internet.
+- AI assistant is rule-based and read-only: it understands a fixed set of question types, not free conversation.
+- Manifest keeps allowBackup="true" (unchanged from the original app). It lets Android back up app data to the user's Google account. Decide whether to turn it off for privacy.
+- Migration (v1/v4 to v6) is tested only on synthetic databases. Never applied to phone data. Before updating a real phone: take a backup file from the OLD app first, verify the APK signature, then try.
+- Debug signing key only: dev/test, not a release key.
+- Sandbox builds hit a transient Kotlin Metaspace out-of-memory sometimes; rerunning succeeds.
