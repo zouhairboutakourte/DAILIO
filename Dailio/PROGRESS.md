@@ -134,3 +134,9 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 - contentDescription on pick/preview/confirm/undo buttons and every destination picker (label includes row line).
 - No main-thread DB: ViewModel does reads/writes on Dispatchers.IO; progress = busy status with cancel button (unchanged from R1).
 - Suites after cleanup: core 232/232, app 103/103 PASS local.
+
+## R1 continuation - Stage F: delivery vc8 / 2.1.1-r1
+- APK: dailio-2.1.1-r1-vc8-debug.apk, versionCode 8, SHA-256 80a6126f415f958a5c14b80ec36da213dc4afc4dd047cc58d18024726569310a, 17,401,859 bytes, same dailio-debug keystore, cert SHA-256 664e7f97df6135684012da0991c59cb95e968b841b2c56d37aba0d8a61c53baf (matches vc5/vc6/vc7 via apksigner).
+- Bundle: dailio-r1-import-vc8.bundle (HEAD 106d0c0), SHA-256 5c54b97bf97ae1b45c0fb0b8ccd289366baa54ab0a9517a1e0ee2f37024f4070, verified by fresh clone: core 232/232, app 103/103 PASS.
+- Secrets scan of ALL 19 branch commits: no keystore file, no password strings (a mid-night mistake that committed them in two unpushed commits was caught and fixed by local history rewrite before any push; branch is fully clean).
+- Drive: bundle uploaded (id 18u5HiyRy0xdASULv4MD-ZwrxCY2Dzpvc). APK NOT uploaded: Drive quota full (16,099,908,830 / 16,106,127,360 bytes, ~6.2 MB free < 17.4 MB needed). APK ready locally at /downloads/dailio-2.1.1-r1-vc8-debug.apk.
