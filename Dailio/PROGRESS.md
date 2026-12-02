@@ -112,3 +112,7 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 - ViewModel: destinations state + setDestination, preview prefills suggestions, confirm passes destinations; currency/period preserved across load; testScope injection for Robolectric (paused main looper).
 - Panel: per-row DestinationPicker (kind-appropriate options + Skip), xi.held replaced by picker rows, confirm enabled when a non-Skip destination is picked even with 0 fresh rows.
 - App suite: 120/120 PASS local (Robolectric). NOT phone-tested.
+
+## R1 continuation - Stage D (part 1): legacy ExcelImportUiTest ported
+- ExcelImportFlowTest now runs the full new-panel flow in en AND ar(RTL): bidi-isolate assertion (>=3 nodes in ar, 0 in en) ported from the legacy CurrencyTest, same preview/confirm/undo assertions as legacy ExcelImportUiTest.
+- Remaining legacy files to port: Currency (foreign currency: legacy blocks confirm, new panel holds the row as AMBIGUOUS and never writes it - behavioral difference to surface), Restore (legacy rememberSaveable mapping vs new ViewModel), Status, Undo; then delete ExcelImportPanelLegacy + legacy service + 4 links.

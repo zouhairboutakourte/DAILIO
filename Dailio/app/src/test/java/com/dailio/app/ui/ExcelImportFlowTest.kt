@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -40,18 +41,20 @@ class ExcelImportFlowTest {
     private fun count(st: AppState, table: String): Long = st.helper.readableDatabase
         .rawQuery("SELECT COUNT(*) FROM $table", null).use { it.moveToFirst(); it.getLong(0) }
 
-    @Test fun chooseSheetPreviewDestinationConfirmUndo() {
+    private fun flow(lang: String, rtl: Boolean) {
         ctx.deleteDatabase(FinanceDatabase.DATABASE_NAME)
-        Ui.profile = UserProfile(language = "en", currencyCode = "MAD", setupDone = true)
+        Ui.profile = UserProfile(language = lang, currencyCode = "MAD", setupDone = true)
         val st = AppState(ctx)
         st.helper.writableDatabase.execSQL(
             "INSERT INTO daret(name, monthly_minor, total_months, collect_month_number, first_month, created_on) VALUES('Daret A',10000,12,1,'2027-01','2027-01-01')")
         try {
             rule.setContent {
                 MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, secondary = Green, background = Navy, surface = PanelBg, onPrimary = Navy, onSurface = MainText)) {
+                    CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp)) {
                         ExcelImportPanel(st, {}, testBytes = csv(), testName = "flow.csv",
                             testScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+                    }
                     }
                 }
             }
@@ -64,6 +67,9 @@ class ExcelImportFlowTest {
             rule.waitUntil(20_000) { rule.onAllNodesWithText("#2 2027-03-26", substring = true).fetchSemanticsNodes().isNotEmpty() }
             assertTrue(st.repo.all().isEmpty())
             assertEquals(0, count(st, "daret_payment"))
+            // RTL: numbers/dates are wrapped in bidi isolates; LTR: none.
+            val bidi = rule.onAllNodesWithText("⁦", substring = true).fetchSemanticsNodes().size
+            if (rtl) assertTrue(bidi >= 3) else assertEquals(0, bidi)
             // Destination picker: the suggestion is prefilled; the user picks the daret explicitly.
             rule.onAllNodesWithText(t("dest.daret") + ":", substring = true).onFirst().performScrollTo().performClick()
             rule.waitUntil(5_000) { rule.onAllNodesWithText(t("dest.skip")).fetchSemanticsNodes().isNotEmpty() }
@@ -86,4 +92,7 @@ class ExcelImportFlowTest {
             assertEquals(0, count(st, "money_currency"))
         } finally { st.close() }
     }
+
+    @Test fun enChooseSheetPreviewDestinationConfirmUndo() = flow("en", rtl = false)
+    @Test fun arRtlChooseSheetPreviewDestinationConfirmUndo() = flow("ar", rtl = true)
 }
