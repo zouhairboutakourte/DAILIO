@@ -121,3 +121,16 @@ Consequence: CI cannot run until the branch is pushed; the CI workflow file is f
 - Undo dialog assertions ported into the flow test: dialog exists while rows untouched (2 txs), dismissed after undo, DB empty.
 - CurrencyTest intent ported (en + ar): a foreign-currency row is flagged AMBIGUOUS in the preview and NEVER written; confirm is disabled while unknown categories are unapproved; valid rows import. Behavioral difference vs legacy (which blocked the whole import and had a MAD-only lock) is by R1 design (held rows + currency picker) and is documented here.
 - App suite: 123/123 PASS local (Robolectric). NOT phone-tested.
+
+## R1 continuation - Stage D (part 3): legacy deleted, edit protection restored
+- UniversalImportService undo now stores expected row content in import_row.raw_json as MiniJson objects ({"tx":[...]} for transactions, {"dest":[...]} for destination rows) and refuses undo on ANY content edit, the same strength the legacy ExcelImportService had via its setting row. No schema change.
+- Ported: TransactionEditorTest.importUndoRefusesAfterEditOfImportedRow -> editedImportedTransactionBlocksUndo; ExcelImportServiceExtraTest totalsSplitAt26And27 + sameFileDuplicatesKeptAgainstEmptyDb; ExcelImportServiceTest behaviors already covered by the 14+2 service tests; ExcelImportUiStatusTest -> ExcelImportStatusTest (initial status + pick enabled; the legacy MAD-only lock is gone by R1 design, currency is a user choice); ExcelImportUiRestoreTest -> ExcelImportRestoreTest (sheet choice back after recreation, broken file shows failure status).
+- Deleted: ExcelImportPanelLegacy (+ ImportColumn/fileInfo), ExcelImportService.kt, 5 legacy UI test files, 2 legacy service test files, the legacy Dépenses hardcoded links.
+- Suites: core 232/232, app 103/103 PASS local (Robolectric). NOT phone-tested.
+
+## R1 continuation - Stage E: quality pass
+- 6 languages: xi.dest.* present in all 6 packs (grep count = 6); flow tests run en + ar(RTL) + fr status.
+- RTL: ar flow test with bidi-isolate assertions.
+- contentDescription on pick/preview/confirm/undo buttons and every destination picker (label includes row line).
+- No main-thread DB: ViewModel does reads/writes on Dispatchers.IO; progress = busy status with cancel button (unchanged from R1).
+- Suites after cleanup: core 232/232, app 103/103 PASS local.

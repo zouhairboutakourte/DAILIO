@@ -91,10 +91,15 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
         .rawQuery("SELECT COUNT(*) FROM import_batch WHERE file_sha256 = ? AND undone = 0", arrayOf(fileSha256))
         .use { c -> c.moveToFirst() && c.getLong(0) > 0 }
 
-    /** Destination rows carry their undo data in import_row.raw_json (state keeps the v7 CHECK):
-     *  first line "DEST|<table>|<amountMinor>|<paidOn>|<monthOr->", then the row's MiniJson raw. */
+    /** import_row.raw_json carries the undo payload as a MiniJson object (state keeps the v7 CHECK):
+     *  transaction rows: {"tx":[description,amountMinor,type,category,occurredAt],"raw":[...]};
+     *  destination rows: {"dest":["table",amountMinor,"paidOn","monthOr-"],"raw":[...]}.
+     *  Undo compares the stored expectation with the live row and refuses on ANY edit, the same
+     *  protection the legacy ExcelImportService had (its expectation lived in a setting row). */
+    private fun txRawJson(ft: FinanceTransaction, r: UniversalRow): String =
+        MiniJson.write(mapOf("tx" to listOf(ft.description, ft.amountMinor, ft.type.name, ft.category, ft.occurredAt), "raw" to r.raw))
     private fun destRawJson(table: String, r: UniversalRow, month: String): String =
-        "DEST|$table|${r.amount!!.centimes}|${r.date!!}|$month\n" + MiniJson.write(r.raw)
+        MiniJson.write(mapOf("dest" to listOf(table, r.amount!!.centimes, r.date!!.toString(), month), "raw" to r.raw))
 
     /**
      * Atomic write: snapshot check, verified private backup, rows + destination rows + v7 provenance
@@ -129,7 +134,10 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
                 var txId: Long? = null
                 var rawJson = MiniJson.write(r.raw)
                 when {
-                    dest == null || dest is ImportDestination.Skip -> txId = freshByLine[r.line]?.let { (_, ft) -> helper.insert(ft) }
+                    dest == null || dest is ImportDestination.Skip -> txId = freshByLine[r.line]?.let { (_, ft) ->
+                        rawJson = txRawJson(ft, r)
+                        helper.insert(ft)
+                    }
                     else -> {
                         val err = ImportDestinations.validate(dest, liveSnap)
                         check(err == null) { "Invalid destination for line ${r.line}: $err" }
@@ -165,22 +173,32 @@ class UniversalImportService(private val helper: FinanceDatabase, private val co
         val port = AndroidSqlPort(db)
         db.beginTransaction()
         try {
-            data class RowRef(val txId: Long, val rawJson: String)
+            data class RowRef(val txId: Long, val txExpect: List<Any?>?, val destExpect: List<Any?>?)
             val rows = helper.readableDatabase.rawQuery("SELECT tx_id, raw_json FROM import_row WHERE batch_id = ? AND tx_id IS NOT NULL", arrayOf(id))
-                .use { c -> buildList { while (c.moveToNext()) add(RowRef(c.getLong(0), c.getString(1))) } }
+                .use { c -> buildList {
+                    while (c.moveToNext()) {
+                        val raw = c.getString(1)
+                        val obj = if (raw.startsWith("{")) MiniJson.parse(raw) as? Map<*, *> else null
+                        @Suppress("UNCHECKED_CAST")
+                        add(RowRef(c.getLong(0), obj?.get("tx") as? List<Any?>, obj?.get("dest") as? List<Any?>))
+                    }
+                } }
             check(rows.isNotEmpty()) { "Unknown import or nothing to undo" }
-            val legacy = rows.filter { !it.rawJson.startsWith("DEST|") }
-            val destRows = rows.filter { it.rawJson.startsWith("DEST|") }
+            val legacy = rows.filter { it.destExpect == null }
+            val destRows = rows.filter { it.destExpect != null }
             val current = helper.all().associateBy { it.id }
-            check(legacy.all { current[it.txId] != null }) { "Imported rows edited or deleted; undo refused to protect later work" }
+            check(legacy.all { ref ->
+                val live = current[ref.txId] ?: return@all false
+                ref.txExpect == null || listOf<Any?>(live.description, live.amountMinor, live.type.name, live.category, live.occurredAt) == ref.txExpect
+            }) { "Imported rows edited or deleted; undo refused to protect later work" }
             val daretExpect = mutableListOf<ImportWrite.DaretExpectation>()
             var markedExpected = 0
             for (d in destRows) {
-                val parts = d.rawJson.substringBefore('\n').split("|")
-                check(parts.size == 5) { "Corrupt import_row raw_json" }
-                val table = parts[1]
+                val parts = d.destExpect!!
+                check(parts.size == 4) { "Corrupt import_row raw_json" }
+                val table = parts[0] as String
                 if (table == "daret_payment") {
-                    daretExpect += ImportWrite.DaretExpectation(d.txId, parts[2].toLong(), parts[3], parts[4])
+                    daretExpect += ImportWrite.DaretExpectation(d.txId, (parts[1] as Number).toLong(), parts[2] as String, parts[3] as String)
                 } else {
                     check(table == "goal_contribution" || table == "debt_payment" || table == "notebook_entry") { "Corrupt import_row raw_json" }
                     markedExpected++

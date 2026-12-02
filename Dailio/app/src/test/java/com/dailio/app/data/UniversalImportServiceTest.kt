@@ -70,7 +70,8 @@ class UniversalImportServiceTest {
         assertEquals(listOf(2, 3, 4, 6), rows.map { it.rowRef }) // REJECTED rows are not recorded at all
         assertNotNull(rows[0].txId); assertNotNull(rows[1].txId)
         assertNull("Skip keeps tx_id NULL", rows[2].txId)
-        assertFalse(rows[2].rawJson.startsWith("DEST|"))
+        assertFalse(rows[2].rawJson.startsWith("{"))
+        assertTrue(rows[0].rawJson.contains("\"tx\":"))        // written tx rows carry their undo expectation
         assertNull("undecided rows keep tx_id NULL", rows[3].txId)
     }
 
@@ -88,7 +89,7 @@ class UniversalImportServiceTest {
         assertTrue((c[4] as String).startsWith("import:$id:r2"))
         val r = rowsOf(id).single()
         assertEquals(c[0], r.txId)                             // import_row.tx_id = entity rowid
-        assertEquals("DEST|goal_contribution|3000|2027-03-26|-", r.rawJson.substringBefore("\n"))
+        assertTrue(r.rawJson.contains("\"dest\":[\"goal_contribution\",3000,\"2027-03-26\",\"-\"]"))
         assertEquals(1, count("money_currency"))               // MAD row recorded by the write path
     }
 
@@ -101,8 +102,8 @@ class UniversalImportServiceTest {
             mapOf(2 to ImportDestination.Daret(daretId, "2027-03"), 3 to ImportDestination.Notebook(nbId)))
         assertEquals(1, count("daret_payment")); assertEquals(1, count("notebook_entry"))
         val rows = rowsOf(id)
-        assertEquals("DEST|daret_payment|10000|2027-03-10|2027-03", rows[0].rawJson.substringBefore("\n"))
-        assertEquals("DEST|notebook_entry|1500|2027-03-11|-", rows[1].rawJson.substringBefore("\n"))
+        assertTrue(rows[0].rawJson.contains("\"dest\":[\"daret_payment\",10000,\"2027-03-10\",\"2027-03\"]"))
+        assertTrue(rows[1].rawJson.contains("\"dest\":[\"notebook_entry\",1500,\"2027-03-11\",\"-\"]"))
         val nb = h.readableDatabase.rawQuery("SELECT kind, delta_minor, label FROM notebook_entry", null).use {
             it.moveToFirst(); Triple(it.getString(0), it.getLong(1), it.getString(2)) }
         assertEquals("PAYMENT", nb.first); assertEquals(-1500L, nb.second)
@@ -193,6 +194,46 @@ class UniversalImportServiceTest {
         h.writableDatabase.execSQL("UPDATE daret_payment SET amount_minor = 9999")
         assertThrows(IllegalStateException::class.java) { svc.undo(id) }
         assertEquals(1, count("daret_payment"))
+    }
+
+    @Test fun editedImportedTransactionBlocksUndo() {
+        // Ported from TransactionEditorTest.importUndoRefusesAfterEditOfImportedRow (legacy service deleted).
+        val p = svc.plan(parsed(row(2, ImportState.CONFIRMED, LocalDate.of(2027, 3, 26), 1250, TxKind.EXPENSE, desc = "Tea")), Currencies.MAD, PeriodRule.CalendarMonth)
+        val id = svc.confirm(p, "f.xlsx", "sha12", p.unknownCategories)
+        val row = h.all().single()
+        TransactionEditor(h, ctx).update(row.id, "Tea edited", row.amountMinor, row.type, row.category, row.occurredAt)
+        assertThrows(IllegalStateException::class.java) { svc.undo(id) }
+        assertEquals(1, h.all().size)
+        assertEquals("Tea edited", h.all().single().description)
+    }
+
+    @Test fun deletedImportedTransactionBlocksUndo() {
+        val p = svc.plan(parsed(row(2, ImportState.CONFIRMED, LocalDate.of(2027, 3, 26), 1250, TxKind.EXPENSE, desc = "Tea")), Currencies.MAD, PeriodRule.CalendarMonth)
+        val id = svc.confirm(p, "f.xlsx", "sha13", p.unknownCategories)
+        h.delete(h.all().single().id)
+        assertThrows(IllegalStateException::class.java) { svc.undo(id) }
+    }
+
+    @Test fun totalsSplitAtPeriodBoundary() {
+        // Ported from ExcelImportServiceExtraTest.totalsSplitAt26And27.
+        val p = svc.plan(parsed(
+            row(2, ImportState.CONFIRMED, LocalDate.of(2027, 3, 26), 1250, TxKind.EXPENSE, desc = "Tea"),
+            row(3, ImportState.CONFIRMED, LocalDate.of(2027, 3, 27), 700, TxKind.EXPENSE, desc = "Bus")), Currencies.MAD, PeriodRule.MonthlyFromDay(27))
+        val t = p.totals.toList().sortedBy { it.first.start }
+        assertEquals(2, t.size)
+        assertEquals(LocalDate.of(2027, 2, 27), t[0].first.start); assertEquals(1250L, t[0].second.centimes)
+        assertEquals(LocalDate.of(2027, 3, 27), t[1].first.start); assertEquals(700L, t[1].second.centimes)
+    }
+
+    @Test fun sameFileDuplicatesKeptByMultiplicity() {
+        // Ported from ExcelImportServiceExtraTest.sameFileDuplicatesKeptAgainstEmptyDb.
+        fun r(line: Int) = row(line, ImportState.CONFIRMED, LocalDate.of(2027, 3, 27), 1250, TxKind.EXPENSE, desc = "Tea")
+        val p = svc.plan(parsed(r(2), r(3), r(4)), Currencies.MAD, PeriodRule.CalendarMonth)
+        assertEquals(3, p.fresh.size); assertEquals(0, p.duplicates)
+        svc.confirm(p, "f.xlsx", "sha14", p.unknownCategories)
+        assertEquals(3, h.all().size)
+        val again = svc.plan(parsed(r(2), r(3), r(4), r(5)), Currencies.MAD, PeriodRule.CalendarMonth)
+        assertEquals(3, again.duplicates); assertEquals(1, again.fresh.size)
     }
 
     @Test fun stalePreviewAndUnknownCategoriesBlock() {

@@ -74,19 +74,4 @@ class TransactionEditorTest {
         assertTrue(TransactionFilter(query = " ").active.not())
     }
 
-    @Test fun importUndoRefusesAfterEditOfImportedRow() {
-        // documents the guarantee in ExcelImportService.undo: edited imported rows block Undo
-        val db = fresh(); val app = RuntimeEnvironment.getApplication()
-        val svc = ExcelImportService(db, app); val repo = FinanceRepository(db); val ed = TransactionEditor(db, app)
-        val rows = listOf(listOf("Date","Catégorie","Description","Montant (DH)"), listOf("2027-03-27","Food","Tea","12.50"))
-            .map { r -> r.map { com.dailio.core.XlsxCell(it) } }
-        val book = com.dailio.core.XlsxBook(listOf(com.dailio.core.XlsxSheet("Dépenses", rows)))
-        val cand = com.dailio.core.XlsxImport.candidates(book).first { it.sheet == "Dépenses" }
-        val plan = svc.plan(com.dailio.core.XlsxImport.parse(book.sheets.first(), cand.headerRow, cand.columns, com.dailio.core.Currencies.MAD))
-        val id = svc.confirm(plan, plan.unknown, com.dailio.core.Currencies.MAD)
-        val row = repo.all().single()
-        ed.update(row.id, "Tea edited", row.amountMinor, row.type, row.category, row.occurredAt)
-        assertThrows(Exception::class.java) { svc.undo(id) }
-        assertEquals(1, repo.all().size)
-    }
 }
